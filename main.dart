@@ -204,7 +204,7 @@ class _AppState extends State<AlAmanaApp> {
             const Divider(color: http://Colors.white24, indent: 16, endIndent: 16),
             ListTile(leading: const Icon(Icons.exit_to_app, color: http://Colors.redAccent), title: const Text('خروج من التطبيق', style: TextStyle(color: http://Colors.white, fontWeight: http://FontWeight.bold)), onTap: () => http://SystemNavigator.pop()),
           ])),
-          const Padding(padding: http://EdgeInsets.all(14), child: Text('النسخة 1.2.0', style: TextStyle(color: http://Colors.white54, fontSize: 12))),
+          const Padding(padding: http://EdgeInsets.all(14), child: Text('النسخة 1.2.1', style: TextStyle(color: http://Colors.white54, fontSize: 12))),
         ])),
       );
 
@@ -370,7 +370,7 @@ class _InvoiceState extends State<InvoiceWidget> {
             const SizedBox(height: 10),
             const Align(alignment: http://Alignment.centerRight, child: Text('الشركة: محل الأمانة - الموظف: محمد ربيع', style: TextStyle(color: http://Colors.grey, fontSize: 13))),
           ]))],
-        ))),
+        )),
         const SizedBox(height: 12),
         TextField(controller: searchCtrl, decoration: InputDecoration(hintText: 'ابحث باسم الصنف أو رقمه أو الباركود', prefixIcon: const Icon(Icons.search, color: kGreen), border: OutlineInputBorder(borderRadius: http://BorderRadius.circular(14)), filled: true, fillColor: http://Colors.white), onChanged: (v) => setState(() => query = v)),
         if (results.isNotEmpty) Card(child: Column(children: http://results.map((e) => ListTile(
