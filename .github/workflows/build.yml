@@ -9,7 +9,7 @@ jobs:
         with:
           channel: stable
       - run: flutter create alamana_app
-      - run: sed -i 's|http://||g; s|https://||g' ./main.dart
+      - run: sed -i 's|http://||g; s|https://||g; s| _ | * |g' ./main.dart
       - run: cp ./main.dart alamana_app/lib/main.dart
       - run: cd alamana_app && flutter pub add shared_preferences && flutter build apk --release
       - uses: actions/upload-artifact@v4
