@@ -12,7 +12,7 @@ jobs:
       - run: sed -i 's|http://||g; s|https://||g; s| _ | * |g' ./main.dart
       - run: cp ./main.dart alamana_app/lib/main.dart
       - run: cd alamana_app && flutter pub add shared_preferences printing pdf share_plus url_launcher file_picker excel read_pdf_text barcode_widget
-      - run: cd alamana_app && flutter pub add shared_preferences && flutter build apk --release
+      - run: cd alamana_app && flutter pub add shared_preferences && flutter build apk --release --no-shrink
       - uses: actions/upload-artifact@v4
         with:
           name: app-release
