@@ -785,6 +785,7 @@ class VoucherWidget extends StatefulWidget {
   State<VoucherWidget> createState() => _VoucherState();
 }
 class _VoucherState extends State<VoucherWidget> {
+  {
   String account = '11 - الصندوق';
   var name = TextEditingController(), amount = TextEditingController(), note = TextEditingController();
   @override
