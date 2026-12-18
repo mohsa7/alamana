@@ -831,6 +831,7 @@ class ReportsWidget extends StatefulWidget {
   State<ReportsWidget> createState() => _ReportsState();
 }
 class _ReportsState extends State<ReportsWidget> {
+  {
   String q = '';
   void _receive(InvoiceData e) {
     setState(() {
