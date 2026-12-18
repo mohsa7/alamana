@@ -35,10 +35,12 @@ bool matchQ(String text, String q) => norm(text).contains(norm(q)) || (normNum(q
 
 class Item {
   String name, nameEn, number, barcode, unit, location, altNumbers;
-  double buy, sell;
+  double buy, sell, avgCost, lastBuy, lastSell;
   int stock;
-  Item({required this.name, this.nameEn = '', required this.number, required this.barcode, required this.unit, required this.buy, required this.sell, required this.stock, required this.location, this.altNumbers = ''});
-  double get profitPercent => buy == 0 ? 0 : (sell - buy) / buy * 100;
+  String lastSupplier, lastPurchaseDate, lastSaleDate;
+  Item({required this.name, this.nameEn = '', required this.number, required this.barcode, required this.unit, required this.buy, required this.sell, required this.stock, required this.location, this.altNumbers = '', double? avgCost, double? lastBuy, double? lastSell, this.lastSupplier = '', this.lastPurchaseDate = '', this.lastSaleDate = ''})
+      : avgCost = avgCost ?? buy, lastBuy = lastBuy ?? buy, lastSell = lastSell ?? sell;
+  double get profitPercent => avgCost == 0 ? 0 : (sell - avgCost) / avgCost * 100;
   bool matches(String q) => matchQ(name, q) || matchQ(nameEn, q) || matchQ(number, q) || matchQ(barcode, q) || matchQ(altNumbers, q) || matchQ(location, q);
 }
 List<Item> allItems = [
