@@ -107,7 +107,7 @@ class Voucher {
 List<Voucher> vouchers = [];
 Future<void> saveData() async {
   final p = await SharedPreferences.getInstance();
-  await p.setString('items', jsonEncode(allItems.map((e) => {'name': e.name, 'nameEn': e.nameEn, 'number': e.number, 'barcode': e.barcode, 'unit': e.unit, 'buy': e.buy, 'sell': e.sell, 'stock': e.stock, 'location': e.location, 'altNumbers': e.altNumbers}).toList()));
+    await p.setString('items', jsonEncode(allItems.map((e) => {'name': e.name, 'nameEn': e.nameEn, 'number': e.number, 'barcode': e.barcode, 'unit': e.unit, 'buy': e.buy, 'sell': e.sell, 'stock': e.stock, 'location': e.location, 'altNumbers': e.altNumbers, 'avgCost': e.avgCost, 'lastBuy': e.lastBuy, 'lastSell': e.lastSell, 'lastSupplier': e.lastSupplier, 'lastPurchaseDate': e.lastPurchaseDate, 'lastSaleDate': e.lastSaleDate}).toList()));, 'barcode': e.barcode, 'unit': e.unit, 'buy': e.buy, 'sell': e.sell, 'stock': e.stock, 'location': e.location, 'altNumbers': e.altNumbers}).toList()));
   await p.setString('customers', jsonEncode(customers.map((e) => {'name': e.name, 'phone': e.phone, 'taxNumber': e.taxNumber}).toList()));
   await p.setString('suppliers', jsonEncode(suppliers.map((e) => {'name': e.name, 'phone': e.phone, 'taxNumber': e.taxNumber}).toList()));
   await p.setString('accounts', jsonEncode(accounts.map((e) => {'code': e.code, 'name': e.name}).toList()));
@@ -120,10 +120,10 @@ Future<void> loadData() async {
   final p = await SharedPreferences.getInstance();
   var s = p.getString('settings');
   if (s != null) { var m = jsonDecode(s); companyName = m['companyName'] ?? companyName; companyPhone = m['companyPhone'] ?? ''; companyAddress = m['companyAddress'] ?? ''; companyTax = m['companyTax'] ?? ''; userName = m['userName'] ?? userName; taxRate = (m['taxRate'] as num? ?? 15).toDouble(); }
-  s = p.getString('items');
-  if (s != null) allItems = (jsonDecode(s) as List).map((e) => Item(name: e['name'], nameEn: e['nameEn'] ?? '', number: e['number'], barcode: e['barcode'], unit: e['unit'], buy: (e['buy'] as num).toDouble(), sell: (e['sell'] as num).toDouble(), stock: e['stock'], location: e['location'], altNumbers: e['altNumbers'] ?? '')).toList();
-  s = p.getString('customers');
-  if (s != null) customers = (jsonDecode(s) as List).map((e) => Party(e['name'], e['phone'] ?? '', e['taxNumber'] ?? '')).toList();
+  s = p.getString('items');  if (s != null) allItems = (jsonDecode(s) as List).map((e) => Item(name: e['name'], nameEn: e['nameEn'] ?? '', number: e['number'], barcode: e['barcode'], unit: e['unit'], buy: (e['buy'] as num).toDouble(), sell: (e['sell'] as num).toDouble(), stock: e['stock'], location: e['location'], altNumbers: e['altNumbers'] ?? '', avgCost: (e['avgCost'] as num?)?.toDouble(), lastBuy: (e['lastBuy'] as num?)?.toDouble(), lastSell: (e['lastSell'] as num?)?.toDouble(), lastSupplier: e['lastSupplier'] ?? '', lastPurchaseDate: e['lastPurchaseDate'] ?? '', lastSaleDate: e['lastSaleDate'] ?? '')).toList(); = p.getString('customers');
+   if (s != null) allItems = (jsonDecode(s) as List).map((e) => Item(name: e['name'], nameEn: e['nameEn'] ?? '', number: e['number'], barcode: e['barcode'], unit: e['unit'], buy: (e['buy'] as num).toDouble(), sell: (e['sell'] as num).toDouble(), stock: e['stock'], location: e['location'], altNumbers: e['altNumbers'] ?? '', avgCost: (e['avgCost'] as num?)?.toDouble(), lastBuy: (e['lastBuy'] as num?)?.toDouble(), lastSell: (e['lastSell'] as num?)?.toDouble(), lastSupplier: e['lastSupplier'] ?? '', lastPurchaseDate: e['lastPurchaseDate'] ?? '', lastSaleDate: e['lastSaleDate'] ?? '')).toList();
+  s = p.getString('customers'); if (s != null) customers = (jsonDecode(s) as List).map((e) => Party(e['name'], e['phone'] ?? '', e['taxNumber'] ?? '')).toList();
+   if (s != null) customers = (jsonDecode(s) as List).map((e) => Customer(name: e['name'], phone: e['phone'], balance: (e['balance'] as num).toDouble())).toList(); s = p.getString('suppliers');
   s = p.getString('suppliers');
   if (s != null) suppliers = (jsonDecode(s) as List).map((e) => Party(e['name'], e['phone'] ?? '', e['taxNumber'] ?? '')).toList();
   s = p.getString('accounts');
