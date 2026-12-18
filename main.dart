@@ -882,14 +882,14 @@ class _ReportsState extends State<ReportsWidget> {
 
 class SettingsWidget extends StatefulWidget {
 
-{ 
+ 
   final VoidCallback onSaved;
   const SettingsWidget({super.key, required this.onSaved});
   @override
   State<SettingsWidget> createState() => _SettingsState();
 }
 class _SettingsState extends State<SettingsWidget> {
-  { 
+   
   late var company = TextEditingController(text: companyName);
   late var phone = TextEditingController(text: companyPhone);
   late var address = TextEditingController(text: companyAddress);
