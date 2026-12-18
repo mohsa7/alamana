@@ -1,4 +1,108 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+void main() => runApp(const MaterialApp(home: AlAmanaApp(), debugShowCheckedModeBanner: false));
+
+const Color kGreen = Color(0xFF1B5E20);
+const Color kGreenLight = Color(0xFFE8F5E9);
+const Color kBg = Color(0xFFF4F6F4);
+const Color kOrange = Color(0xFFFF6D00);
+const Color kBlue = Color(0xFF1565C0);
+const Color kPurple = Color(0xFF6A1B9A);
+const Color kRed = Color(0xFFC62828);
+const Color kTeal = Color(0xFF00695C);
+double taxRate = 15;
+String companyName = 'محل الأمانة';
+String companyPhone = '';
+String companyAddress = '';
+String companyTax = '';
+String userName = 'محمد ربيع';
+String fmt(double v) => '${v.toStringAsFixed(2)} ر.س';
+String fmt0(double v) => '${v.toStringAsFixed(0)} ر.س';
+
+String norm(String s) {
+  var r = s.toLowerCase().trim();
+  for (var c in ['ً', 'ٌ', 'ٍ', 'َ', 'ُ', 'ِ', 'ّ', 'ْ', 'ٰ', 'ـ']) { r = r.replaceAll(c, ''); }
+  r = r.replaceAll('أ', 'ا').replaceAll('إ', 'ا').replaceAll('آ', 'ا').replaceAll('ٱ', 'ا');
+  r = r.replaceAll('ة', 'ه').replaceAll('ى', 'ي').replaceAll('ئ', 'ي').replaceAll('ؤ', 'و');
+  r = r.replaceAll(RegExp(r'\s+'), ' ');
+  return r;
+}
+String normNum(String s) => norm(s).replaceAll(RegExp(r'[^a-z0-9]'), '');
+bool matchQ(String text, String q) => norm(text).contains(norm(q)) || (normNum(q).isNotEmpty && normNum(text).contains(normNum(q)));
+
+class Item {
+  String name, nameEn, number, barcode, unit, location, altNumbers;
+  double buy, sell;
+  int stock;
+  Item({required this.name, this.nameEn = '', required this.number, required this.barcode, required this.unit, required this.buy, required this.sell, required this.stock, required this.location, this.altNumbers = ''});
+  double get profitPercent => buy == 0 ? 0 : (sell - buy) / buy * 100;
+  bool matches(String q) => matchQ(name, q) || matchQ(nameEn, q) || matchQ(number, q) || matchQ(barcode, q) || matchQ(altNumbers, q) || matchQ(location, q);
+}
+List<Item> allItems = [
+  Item(name: 'تيل فرامل أمامي', nameEn: 'Front Brake Pad', number: '04465-02210', barcode: '6221001', unit: 'حبة', buy: 100, sell: 150, stock: 20, location: 'رف A1'),
+  Item(name: 'فلتر زيت', nameEn: 'Oil Filter', number: '90915-20004', barcode: '6221002', unit: 'حبة', buy: 25, sell: 45, stock: 50, location: 'رف A2'),
+  Item(name: 'سير كاتينة', nameEn: 'Timing Belt', number: '13568-09070', barcode: '6221003', unit: 'حبة', buy: 180, sell: 280, stock: 10, location: 'رف B1'),
+  Item(name: 'بوجيهات', nameEn: 'Spark Plugs', number: '90919-01210', barcode: '6221004', unit: 'طقم', buy: 15, sell: 30, stock: 100, location: 'رف B2'),
+  Item(name: 'مساعد أمامي', nameEn: 'Front Shock Absorber', number: '48510-0K010', barcode: '6221005', unit: 'حبة', buy: 300, sell: 450, stock: 8, location: 'رف C1'),
+];
+
+class Party {
+  String name, phone, taxNumber;
+  Party(this.name, this.phone, this.taxNumber);
+}
+List<Party> customers = [Party('عميل نقدي', '', ''), Party('أحمد علي - ورشة الأمل', '0550001111', '300111222300001'), Party('شركة النقل السريع', '0560002222', '300555666700002')];
+List<Party> suppliers = [Party('شركة النور لقطع الغيار', '0555123456', '300123456700003'), Party('مؤسسة الأمانة', '0501234567', '300987654300001')];
+
+class InvRow {
+  Item? item;
+  double qty, price, discPercent, discAmount, deductions;
+  String note, displayName;
+  InvRow({this.item, this.qty = 1, this.price = 0, this.discPercent = 0, this.discAmount = 0, this.deductions = 0, this.note = '', this.displayName = ''});
+  String get name => displayName.isNotEmpty ? displayName : (item?.name ?? '');
+  double get gross => price * qty;
+  double get disc => gross * discPercent / 100 + discAmount + deductions;
+  double get net => (gross - disc) < 0 ? 0 : gross - disc;
+  double get tax => net * taxRate / 100;
+  double get total => net + tax;
+}
+
+class InvoiceData {
+  String no, type, branch, party, payment, phone;
+  List<InvRow> rows;
+  DateTime date;
+  double extraDisc, discAfterTax;
+  bool received;
+  InvoiceData({required this.no, required this.type, required this.rows, required this.date, required this.branch, this.party = '', this.payment = 'نقدي', this.phone = '', this.extraDisc = 0, this.discAfterTax = 0, this.received = false});
+  double get subTotal => rows.fold(0.0, (s, r) => s + r.net) - extraDisc;
+  double get tax => (subTotal < 0 ? 0 : subTotal) * taxRate / 100;
+  double get totalBefore => (subTotal < 0 ? 0 : subTotal) + tax;
+  double get total => (totalBefore - discAfterTax) < 0 ? 0 : totalBefore - discAfterTax;
+  double get qtyTotal => rows.fold(0.0, (s, r) => s + r.qty);
+  double get profit => rows.fold(0.0, (s, r) => r.item == null ? s : s + (r.net - r.item!.buy * r.qty));
+}
+List<InvoiceData> savedInvoices = [];
+
+class Account {
+  String code, name;
+  Account(this.code, this.name);
+}
+List<Account> accounts = [
+  Account('1', 'الأصول'), Account('11', 'الصندوق'), Account('12', 'البنك'), Account('13', 'المخزون'), Account('14', 'العملاء'),
+  Account('2', 'الخصوم'), Account('21', 'الموردين'), Account('3', 'رأس المال'),
+  Account('4', 'الإيرادات'), Account('41', 'المبيعات'), Account('42', 'مردودات المبيعات'),
+  Account('5', 'المصروفات'), Account('51', 'مصروفات تشغيل'), Account('52', 'رواتب'), Account('53', 'إيجار'),
+];
+
+class Voucher {
+  String type, account, name, note;
+  double amount;
+  DateTime date;
+  Voucher(this.type, this.account, this.name, this.amount, this.note, this.date);
+}
+List<Voucher> vouchers = [];
 Future<void> saveData() async {
   final p = await SharedPreferences.getInstance();
   await p.setString('items', jsonEncode(allItems.map((e) => {'name': e.name, 'nameEn': e.nameEn, 'number': e.number, 'barcode': e.barcode, 'unit': e.unit, 'buy': e.buy, 'sell': e.sell, 'stock': e.stock, 'location': e.location, 'altNumbers': e.altNumbers}).toList()));
@@ -652,3 +756,159 @@ class _AccountsState extends State<AccountsWidget> {
           contentPadding: EdgeInsets.only(right: 16.0 + (e.code.length - 1) * 22, left: 8),
           leading: CircleAvatar(backgroundColor: main ? kGreen : kGreenLight, child: Text(e.code, style: TextStyle(color: main ? Colors.white : kGreen, fontWeight: FontWeight.bold, fontSize: 12))),
           title: Text(e.name, style: TextStyle(fontWeight: main ? FontWeight.bold : FontWeight.normal, fontSize: main ? 17 : 
+
+  void _edit(Account? e) {
+    var code = TextEditingController(text: e?.code ?? ''), name = TextEditingController(text: e?.name ?? '');
+    showDialog(context: context, builder: (_) => AlertDialog(
+          title: Text(e == null ? 'حساب جديد' : 'تعديل حساب'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(controller: code, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'رقم الحساب')),
+            TextField(controller: name, decoration: const InputDecoration(labelText: 'اسم الحساب')),
+          ]),
+          actions: [
+            if (e != null) TextButton(onPressed: () { setState(() => accounts.remove(e)); saveData(); Navigator.pop(context); }, child: const Text('حذف', style: TextStyle(color: kRed))),
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+            ElevatedButton(onPressed: () {
+              if (code.text.trim().isEmpty || name.text.trim().isEmpty) return;
+              setState(() { if (e == null) accounts.add(Account(code.text.trim(), name.text.trim())); else { e.code = code.text.trim(); e.name = name.text.trim(); } });
+              saveData(); Navigator.pop(context);
+            }, child: const Text('حفظ')),
+          ],
+        ));
+  }
+}
+
+class VoucherWidget extends StatefulWidget {
+  final String type;
+  const VoucherWidget({super.key, required this.type});
+  @override
+  State<VoucherWidget> createState() => _VoucherState();
+}
+class _VoucherState extends State<VoucherWidget> {
+  String account = '11 - الصندوق';
+  var name = TextEditingController(), amount = TextEditingController(), note = TextEditingController();
+  @override
+  Widget build(BuildContext context) {
+    var list = vouchers.where((e) => e.type == widget.type).toList().reversed.toList();
+    double total = list.fold(0.0, (s, e) => s + e.amount);
+    var accs = accounts.map((e) => '${e.code} - ${e.name}').toList();
+    if (!accs.contains(account) && accs.isNotEmpty) account = accs.first;
+    return SingleChildScrollView(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      DropdownButtonFormField<String>(value: account, isExpanded: true, decoration: dec('الحساب'), items: accs.map((e) => DropdownMenuItem(value: e, child: Text(e, overflow: TextOverflow.ellipsis))).toList(), onChanged: (v) => setState(() => account = v!)),
+      const SizedBox(height: 10),
+      TextField(controller: name, decoration: dec(widget.type == 'سند قبض' ? 'استلمنا من' : 'صرفنا إلى')),
+      const SizedBox(height: 10),
+      TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: dec('المبلغ')),
+      const SizedBox(height: 10),
+      TextField(controller: note, decoration: dec('البيان / ملاحظة')),
+      const SizedBox(height: 12),
+      ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: kGreen, foregroundColor: Colors.white, padding: const EdgeInsets.all(16)), onPressed: () {
+        double a = double.tryParse(amount.text) ?? 0;
+        if (a <= 0) return;
+        setState(() { vouchers.add(Voucher(widget.type, account, name.text.trim(), a, note.text.trim(), DateTime.now())); name.clear(); amount.clear(); note.clear(); });
+        saveData();
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تم حفظ ${widget.type}')));
+      }, child: Text('حفظ ${widget.type}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
+      const SizedBox(height: 16),
+      Text('إجمالي ${widget.type}: ${fmt(total)}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+      const SizedBox(height: 8),
+      ...list.map((e) => Card(child: ListTile(
+            leading: Icon(widget.type == 'سند قبض' ? Icons.inbox : Icons.outbox, color: kGreen),
+            title: Text(e.name.isEmpty ? e.account : e.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: Text('${e.account}\n${e.note} - ${e.date.day}/${e.date.month}/${e.date.year}'),
+            isThreeLine: true,
+            trailing: Text(fmt(e.amount), style: const TextStyle(fontWeight: FontWeight.bold, color: kGreen)),
+          ))),
+    ]));
+  }
+}
+class ReportsWidget extends StatefulWidget {
+  final String filter;
+  final VoidCallback onChanged;
+  const ReportsWidget({super.key, required this.filter, required this.onChanged});
+  @override
+  State<ReportsWidget> createState() => _ReportsState();
+}
+class _ReportsState extends State<ReportsWidget> {
+  String q = '';
+  void _receive(InvoiceData e) {
+    setState(() {
+      e.received = true;
+      e.type = 'فاتورة مشتريات';
+      for (var r in e.rows) { r.item!.stock += r.qty.toInt(); }
+    });
+    saveData(); widget.onChanged();
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم الاستلام واتحول لفاتورة مشتريات وزاد المخزون')));
+  }
+  @override
+  Widget build(BuildContext context) {
+    var list = savedInvoices.where((e) => (widget.filter.isEmpty || e.type.contains(widget.filter)) && (q.isEmpty || matchQ(e.no, q) || matchQ(e.party, q) || e.rows.any((r) => r.item != null && r.item!.matches(q)))).toList().reversed.toList();
+    double sales = savedInvoices.where((e) => e.type == 'فاتورة مبيعات').fold(0.0, (s, e) => s + e.total);
+    double pur = savedInvoices.where((e) => e.type == 'فاتورة مشتريات').fold(0.0, (s, e) => s + e.total);
+    double profit = savedInvoices.where((e) => e.type == 'فاتورة مبيعات').fold(0.0, (s, e) => s + e.profit);
+    double qabdh = vouchers.where((e) => e.type == 'سند قبض').fold(0.0, (s, e) => s + e.amount);
+    double sarf = vouchers.where((e) => e.type == 'سند صرف').fold(0.0, (s, e) => s + e.amount);
+    return ListView(padding: const EdgeInsets.all(14), children: [
+      TextField(decoration: InputDecoration(hintText: 'ابحث برقم الفاتورة أو الاسم أو الصنف', prefixIcon: const Icon(Icons.search), border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)), filled: true, fillColor: Colors.white), onChanged: (v) => setState(() => q = v)),
+      const SizedBox(height: 12),
+      _box('إجمالي المبيعات', sales, kGreen), _box('إجمالي المشتريات', pur, kOrange), _box('إجمالي الأرباح', profit, kPurple),
+      _box('سندات القبض', qabdh, kBlue), _box('سندات الصرف', sarf, kRed),
+      const SizedBox(height: 8),
+      if (list.isEmpty) const Center(child: Padding(padding: EdgeInsets.all(30), child: Text('لا توجد فواتير محفوظة بعد'))),
+      ...list.map((e) => Card(child: Column(children: [
+            ListTile(
+              leading: const Icon(Icons.receipt, color: kGreen),
+              title: Text('${e.type} رقم ${e.no}', style: const TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: Text('${e.party} - ${e.payment}\n${e.branch} - ${e.date.day}/${e.date.month}/${e.date.year} - كمية ${e.qtyTotal.toStringAsFixed(0)}'),
+              isThreeLine: true,
+              trailing: Text(fmt(e.total), style: const TextStyle(fontWeight: FontWeight.bold, color: kGreen)),
+              onTap: () => showInvoiceDialog(context, e),
+            ),
+            if (e.type == 'طلب شراء') Padding(padding: const EdgeInsets.fromLTRB(14, 0, 14, 12), child: SizedBox(width: double.infinity, child: ElevatedButton.icon(style: ElevatedButton.styleFrom(backgroundColor: kOrange, foregroundColor: Colors.white), onPressed: () => _receive(e), icon: const Icon(Icons.local_shipping), label: const Text('تم الاستلام - تحويل لفاتورة مشتريات')))),
+          ]))),
+    ]);
+  }
+  Widget _box(String t, double v, Color c) => Container(margin: const EdgeInsets.only(bottom: 10), padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)), child: Row(children: [
+        Expanded(child: Text(t, style: const TextStyle(color: Colors.grey, fontSize: 15))),
+        Text(fmt0(v), style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20, color: c)),
+      ]));
+}
+
+class SettingsWidget extends StatefulWidget {
+  final VoidCallback onSaved;
+  const SettingsWidget({super.key, required this.onSaved});
+  @override
+  State<SettingsWidget> createState() => _SettingsState();
+}
+class _SettingsState extends State<SettingsWidget> {
+  late var company = TextEditingController(text: companyName);
+  late var phone = TextEditingController(text: companyPhone);
+  late var address = TextEditingController(text: companyAddress);
+  late var taxNo = TextEditingController(text: companyTax);
+  late var user = TextEditingController(text: userName);
+  late var tax = TextEditingController(text: '$taxRate');
+  Widget _field(TextEditingController c, String label, {bool number = false}) => Padding(padding: const EdgeInsets.only(bottom: 12), child: TextField(controller: c, keyboardType: number ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text, decoration: dec(label)));
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const Text('بيانات المؤسسة', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+        const SizedBox(height: 12),
+        _field(company, 'اسم المؤسسة'),
+        _field(phone, 'رقم الجوال'),
+        _field(address, 'العنوان'),
+        _field(taxNo, 'الرقم الضريبي'),
+        _field(user, 'اسم المستخدم'),
+        _field(tax, 'نسبة الضريبة %', number: true),
+        ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: kGreen, foregroundColor: Colors.white, padding: const EdgeInsets.all(16)), onPressed: () {
+          setState(() {
+            companyName = company.text.trim();
+            companyPhone = phone.text.trim();
+            companyAddress = address.text.trim();
+            companyTax = taxNo.text.trim();
+            userName = user.text.trim();
+            taxRate = double.tryParse(tax.text) ?? 15;
+          });
+          saveData(); widget.onSaved();
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم حفظ الإعدادات')));
+        }, child: const Text('حفظ الإعدادات', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
+      ]));
+}
