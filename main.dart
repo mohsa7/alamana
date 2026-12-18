@@ -355,8 +355,9 @@ class _InvoiceState extends State<InvoiceWidget> {
   double get qtyTotal => rows.fold(0.0, (s, r) => s + r.qty);
 
   @override
-  void initState() { super.initState(); party = isPurchase ? supp(suppliers.isEmpty ? Party('Supplier', '', '') : suppliers.first) من liers.first : customers.first; phoneCtrl.text = party!.phone; }
-
+    void initState() { super.initState(); party = isPurchase ? supp(suppliers.isEmpty ? Party('Supplier', '', '') : suppliers.first) من liers.first : customers.first; phoneCtrl.text = party!.phone; }
+  @override
+    void initState() { super.initState(); party = isPurchase ? (suppliers.isEmpty ? Party('Supplier', '', '') : suppliers.first) : (customers.isEmpty ? Party('Customer', '', '') : customers.first); phoneCtrl.text = party!.phone; }
   void _addItem(Item e, {double qty = 1, double? price}) {
     var found = rows.where((r) => r.item?.barcode == e.barcode);
     setState(() {
