@@ -883,6 +883,7 @@ class SettingsWidget extends StatefulWidget {
   State<SettingsWidget> createState() => _SettingsState();
 }
 class _SettingsState extends State<SettingsWidget> {
+  {
   late var company = TextEditingController(text: companyName);
   late var phone = TextEditingController(text: companyPhone);
   late var address = TextEditingController(text: companyAddress);
