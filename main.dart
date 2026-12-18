@@ -213,7 +213,9 @@ class _AppState extends State<AlAmanaApp> {
       case 'جرد المخزون': return const InventoryWidget(mode: 'jard');
       case 'طباعة باركود بالرف': return const BarcodeWidget(byShelf: true);
       case 'طباعة باركود بالباركود': return const BarcodeWidget(byShelf: false);
-      case 'شجرة الحسابات': return const AccountsWidget();
+     case 'العملاء': return const PartiesWidget(isCustomer: true);
+      case 'الموردين': return const PartiesWidget(isCustomer: false);
+       case 'شجرة الحسابات': return const AccountsWidget();
       case 'سندات صرف': return const VoucherWidget(type: 'سند صرف');
       case 'سندات قبض': return const VoucherWidget(type: 'سند قبض');
       case 'الإعدادات': return SettingsWidget(onSaved: () => setState(() {}));
@@ -255,8 +257,8 @@ class _AppState extends State<AlAmanaApp> {
             ])),
           ])),
           Expanded(child: ListView(children: [
-            _group('المبيعات', Icons.point_of_sale, [_item('الرئيسية', Icons.home), _item('فاتورة مبيعات', Icons.receipt), _item('مردود مبيعات', Icons.undo), _item('تقارير مبيعات', Icons.bar_chart)]),
-            _group('المشتريات', Icons.shopping_cart, [_item('طلب شراء', Icons.assignment), _item('طلبات الشراء', Icons.assignment_turned_in), _item('فاتورة مشتريات', Icons.receipt_long), _item('مردود مشتريات', Icons.undo), _item('تقارير مشتريات', Icons.bar_chart), _item('إضافة أصناف', Icons.playlist_add)]),
+            _group('المبيعات', Icons.point_of_sale, [_item('الرئيسية', Icons.home),_item('العملاء', Icons.people),  _item('فاتورة مبيعات', Icons.receipt), _item('مردود مبيعات', Icons.undo), _item('تقارير مبيعات', Icons.bar_chart)]),
+            _group('المشتريات', Icons.shopping_cart, [_item('طلب شراء', Icons.assignment),_item('الموردين', Icons.local_shipping),  _item('طلبات الشراء', Icons.assignment_turned_in), _item('فاتورة مشتريات', Icons.receipt_long), _item('مردود مشتريات', Icons.undo), _item('تقارير مشتريات', Icons.bar_chart), _item('إضافة أصناف', Icons.playlist_add)]),
             _group('المخزون', Icons.inventory, [_item('إضافة صنف', Icons.add_box), _item('تعديل أصناف', Icons.edit), _item('جرد المخزون', Icons.fact_check), _item('طباعة باركود بالرف', Icons.shelves), _item('طباعة باركود بالباركود', Icons.qr_code_2)]),
             _group('الحسابات', Icons.account_balance, [_item('شجرة الحسابات', Icons.account_tree), _item('سندات صرف', Icons.outbox), _item('سندات قبض', Icons.inbox), _item('تقارير', Icons.assessment)]),
             const Divider(color: Colors.white24, indent: 16, endIndent: 16),
@@ -928,4 +930,92 @@ class _SettingsState extends State<SettingsWidget> {
           ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم حفظ الإعدادات')));
         }, child: const Text('حفظ الإعدادات', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
       ]));
+}
+class PartiesWidget extends StatefulWidget {
+  final bool isCustomer;
+  const PartiesWidget({super.key, required this.isCustomer});
+  @override
+  State<PartiesWidget> createState() => _PartiesWidgetState();
+}
+
+class _PartiesWidgetState extends State<PartiesWidget> {
+  String q = '';
+  List<Party> get list => widget.isCustomer ? customers : suppliers;
+  String get title => widget.isCustomer ? 'عميل' : 'مورد';
+
+  void _edit([Party? p]) {
+    final name = TextEditingController(text: p?.name ?? '');
+    final phone = TextEditingController(text: p?.phone ?? '');
+    final tax = TextEditingController(text: p?.taxNumber ?? '');
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text(p == null ? 'إضافة $title' : 'تعديل $title'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: name, decoration: const InputDecoration(labelText: 'الاسم')),
+          TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'التليفون')),
+          TextField(controller: tax, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الرقم الضريبي')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+          ElevatedButton(
+            onPressed: () {
+              if (name.text.trim().isEmpty) return;
+              setState(() {
+                if (p == null) {
+                  list.add(Party(name.text.trim(), phone.text.trim(), tax.text.trim()));
+                } else {
+                  p.name = name.text.trim();
+                  p.phone = phone.text.trim();
+                  p.taxNumber = tax.text.trim();
+                }
+              });
+           saveData();
+                 Navigator.pop(context);
+            },
+            child: const Text('حفظ'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = list.where((p) => p.name.contains(q) || p.phone.contains(q)).toList();
+    return Scaffold(
+      floatingActionButton: FloatingActionButton(onPressed: () => _edit(), child: const Icon(Icons.add)),
+      body: Column(children: [
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: TextField(
+            decoration: InputDecoration(hintText: 'بحث بالاسم أو التليفون', prefixIcon: const Icon(Icons.search), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12))),
+            onChanged: (v) => setState(() => q = v.trim()),
+          ),
+        ),
+        Expanded(
+          child: shown.isEmpty
+              ? Center(child: Text('لا يوجد ${widget.isCustomer ? 'عملاء' : 'موردين'} بعد'))
+              : ListView.builder(
+                  itemCount: shown.length,
+                  itemBuilder: (_, i) {
+                    final p = shown[i];
+                    return Card(
+                      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                      child: ListTile(
+                        leading: CircleAvatar(child: Icon(widget.isCustomer ? Icons.person : Icons.local_shipping)),
+                        title: Text(p.name),
+                        subtitle: Text([p.phone, if (p.taxNumber.isNotEmpty) 'ضريبي: ${p.taxNumber}'].where((e) => e.isNotEmpty).join('  •  ')),
+                        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                          IconButton(icon: const Icon(Icons.edit), onPressed: () => _edit(p)),
+                          IconButton(icon: const Icon(Icons.delete, color: Colors.red), onPressed: () => setState(() => list.remove(p))),
+                        ]),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ]),
+    );
+  }
 }
