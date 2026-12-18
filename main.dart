@@ -757,7 +757,15 @@ class _AccountsState extends State<AccountsWidget> {
         return Card(color: main ? kGreenLight : Colors.white, child: ListTile(
           contentPadding: EdgeInsets.only(right: 16.0 + (e.code.length - 1) * 22, left: 8),
           leading: CircleAvatar(backgroundColor: main ? kGreen : kGreenLight, child: Text(e.code, style: TextStyle(color: main ? Colors.white : kGreen, fontWeight: FontWeight.bold, fontSize: 12))),
-          title: Text(e.name, style: TextStyle(fontWeight: main ? FontWeight.bold : FontWeight.normal, fontSize: main ? 17 : 
+          title: Text(e.name, style: TextStyle(fontWeight: main ? FontWeight.bold : FontWeight.normal, fontSize: main ? 17 :  15)),
+          trailing: IconButton(icon: const Icon(Icons.edit, color: kGreen), onPressed: () => _edit(e)),
+          onTap: () => _edit(e),
+        ));
+      })),
+      const SizedBox(height: 12),
+      ElevatedButton.icon(style: ElevatedButton.styleFrom(backgroundColor: kGreen, foregroundColor: Colors.white, padding: const EdgeInsets.all(16)), onPressed: () => _edit(null), icon: const Icon(Icons.add), label: const Text('حساب جديد', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
+    ]));
+  }
 
   void _edit(Account? e) {
     var code = TextEditingController(text: e?.code ?? ''), name = TextEditingController(text: e?.name ?? '');
