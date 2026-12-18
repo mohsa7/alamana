@@ -779,13 +779,13 @@ class _AccountsState extends State<AccountsWidget> {
 }
 
 class VoucherWidget extends StatefulWidget {
-  final String type;
+  {  final String type;
   const VoucherWidget({super.key, required this.type});
   @override
   State<VoucherWidget> createState() => _VoucherState();
 }
 class _VoucherState extends State<VoucherWidget> {
-  {
+  
   String account = '11 - الصندوق';
   var name = TextEditingController(), amount = TextEditingController(), note = TextEditingController();
   @override
@@ -824,14 +824,14 @@ class _VoucherState extends State<VoucherWidget> {
   }
 }
 class ReportsWidget extends StatefulWidget {
-  final String filter;
+  { final String filter;
   final VoidCallback onChanged;
   const ReportsWidget({super.key, required this.filter, required this.onChanged});
   @override
   State<ReportsWidget> createState() => _ReportsState();
 }
 class _ReportsState extends State<ReportsWidget> {
-  {
+  
   String q = '';
   void _receive(InvoiceData e) {
     setState(() {
@@ -877,13 +877,13 @@ class _ReportsState extends State<ReportsWidget> {
 }
 
 class SettingsWidget extends StatefulWidget {
-  final VoidCallback onSaved;
+  { final VoidCallback onSaved;
   const SettingsWidget({super.key, required this.onSaved});
   @override
   State<SettingsWidget> createState() => _SettingsState();
 }
 class _SettingsState extends State<SettingsWidget> {
-  {
+  
   late var company = TextEditingController(text: companyName);
   late var phone = TextEditingController(text: companyPhone);
   late var address = TextEditingController(text: companyAddress);
