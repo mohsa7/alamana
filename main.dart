@@ -183,7 +183,7 @@ TextButton(onPressed: () async { final d = await invoicePdf(e); await Printing.s
         ],
       ));
 }
-Future<Uint8List> invoicePdf(Entry e) async {
+Future<Uint8List> invoicePdf(dynamic e) async {
   final font = await PdfGoogleFonts.cairoRegular();
   final doc = pw.Document();
   doc.addPage(pw.MultiPage(pageFormat: PdfPageFormat.a4, build: (_) => [
