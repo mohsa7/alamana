@@ -6,8 +6,11 @@ import 'dart:typed_data';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
-Future<pw.Font> loadArabicFont() async { final r = await (await HttpClient().getUrl(Uri.parse('https://raw.githubusercontent.com/google/fonts/main/ofl/zain/Zain-Regular.ttf'))).close(); final b = await r.fold<List<int>>([], (a, e) => a..addAll(e)); return pw.Font.ttf(ByteData.view(Uint8List.fromList(b).buffer)); }void main() => runApp(const MaterialApp(home: AlAmanaApp(), debugShowCheckedModeBanner: false));
-
+Future<pw.Font> loadArabicFont() async { final d = await rootBundle.load('assets/fonts/Zain-Regular.ttf'); return pw.Font.ttf(d); }
+const _c128 = '212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 211214 211232 2331112';
+List<int> code128Widths(String data) { var codes = <int>[104]; var sum = 104; for (int i = 0; i < data.length; i++) { int c = data.codeUnitAt(i) - 32; if (c < 0 || c > 94) c = 0; codes.add(c); sum += c * (i + 1); } codes.add(sum % 103); codes.add(106); var pats = _c128.split(' '); return [for (var c in codes) ...pats[c].split('').map(int.parse)]; }
+Widget barcode128(String data, {double height = 46, double unit = 1.6}) { var w = code128Widths(data); return Column(mainAxisSize: MainAxisSize.min, children: [SizedBox(height: height, child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [for (int i = 0; i < w.length; i++) Container(width: w[i] * unit, color: i.isEven ? Colors.black : Colors.white)])), Text(data, style: const TextStyle(letterSpacing: 2, fontSize: 12))]); }
+void main() => runApp(const MaterialApp(home: AlAmanaApp(), debugShowCheckedModeBanner: false));
 const Color kGreen = Color(0xFF1B5E20);
 const Color kGreenLight = Color(0xFFE8F5E9);
 const Color kBg = Color(0xFFF4F6F4);
@@ -171,8 +174,130 @@ String invoiceText(InvoiceData e) {
   b.writeln('الإجمالي: ${fmt(e.total)}');
   return b.toString();
 }
-
+Widget _invRow(String a, String b, {bool bold = false}) => Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Row(children: [Expanded(child: Text(a, style: TextStyle(fontWeight: bold ? FontWeight.bold : FontWeight.normal))), Text(b, style: TextStyle(fontWeight: bold ? FontWeight.bold : FontWeight.normal, color: bold ? kGreen : Colors.black))]));
 void showInvoiceDialog(BuildContext context, InvoiceData e) {
+  showDialog(context: context, builder: (_) => AlertDialog(
+    contentPadding: const EdgeInsets.all(14),
+    content: SingleChildScrollView(child: Directionality(textDirection: TextDirection.rtl, child: SizedBox(width: 340, child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: kGreen, borderRadius: BorderRadius.circular(14)), child: Column(children: [
+        Text(companyName, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
+        if (companyAddress.isNotEmpty) Text(companyAddress, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+        if (companyPhone.isNotEmpty) Text('جوال: $companyPhone', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+        if (companyTax.isNotEmpty) Text('الرقم الضريبي: $companyTax', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+        const SizedBox(height: 8),
+        Text('${e.type} رقم ${e.no}', style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold)),
+      ])),
+      const SizedBox(height: 10),
+      _invRow('التاريخ', '${e.date.day}/${e.date.month}/${e.date.year}'),
+      _invRow('الفرع', e.branch),
+      _invRow('الاسم', e.party.isEmpty ? 'عميل نقدي' : e.party),
+      _invRow('الدفع', e.payment),
+      const Divider(thickness: 1.2),
+      for (int i = 0; i < e.rows.length; i++) Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [Expanded(child: Text('${i + 1}. ${e.rows[i].name}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16))), Text(fmt(e.rows[i].net), style: const TextStyle(fontWeight: FontWeight.bold, color: kGreen))]),
+        Text('${e.rows[i].item?.number ?? ''}   •   ${e.rows[i].qty.toStringAsFixed(0)} × ${fmt(e.rows[i].price)}', style: const TextStyle(color: Colors.grey, fontSize: 13)),
+        if ((e.rows[i].item?.barcode ?? '').isNotEmpty) Align(alignment: Alignment.center, child: Padding(padding: const EdgeInsets.only(top: 4), child: barcode128(e.rows[i].item!.barcode, height: 34, unit: 1.1))),
+      ])),
+      const Divider(thickness: 1.2),
+      _invRow('الصافي', fmt(e.subTotal < 0 ? 0 : e.subTotal)),
+      _invRow('الضريبة $taxRate%', fmt(e.tax)),
+      if (e.discAfterTax > 0) _invRow('خصم بعد الضريبة', fmt(e.discAfterTax)),
+      Container(margin: const EdgeInsets.only(top: 8), padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: kGreenLight, borderRadius: BorderRadius.circular(12)), child: Row(children: [const Expanded(child: Text('الإجمالي', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))), Text(fmt(e.total), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: kGreen))])),
+      const SizedBox(height: 14),
+      Center(child: barcode128(e.no)),
+      const SizedBox(height: 6),
+      const Text('شكرا لتعاملكم معنا', textAlign: TextAlign.center, style: TextStyle(color: Colors.grey)),
+    ])))),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('إغلاق')),
+      TextButton(onPressed: () async { final d = await invoicePdf(e); await Printing.layoutPdf(onLayout: (_) async => d); }, child: const Text('طباعة PDF')),
+      TextButton(onPressed: () async { final d = await invoicePdf(e); await Printing.sharePdf(bytes: d, filename: 'invoice-${e.no}.pdf'); }, child: const Text('إرسال PDF')),
+      ElevatedButton.icon(onPressed: () { Clipboard.setData(ClipboardData(text: invoiceText(e))); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اتنسخت، الصقها في واتساب'))); }, icon: const Icon(Icons.copy), label: const Text('نسخ للواتساب')),
+    ],
+  ));
+}
+void showInvoiceDialogold(BuildContext context, InvoiceData e) {
+  showDialog(context: context, builder: (_) => AlertDialog(
+    contentPadding: const EdgeInsets.all(14),
+    content: SingleChildScrollView(child: Directionality(textDirection: TextDirection.rtl, child: SizedBox(width: 340, child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: kGreen, borderRadius: BorderRadius.circular(14)), child: Column(children: [
+        Text(companyName, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
+        if (companyAddress.isNotEmpty) Text(companyAddress, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+        if (companyPhone.isNotEmpty) Text('جوال: $companyPhone', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+        if (companyTax.isNotEmpty) Text('الرقم الضريبي: $companyTax', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+        const SizedBox(height: 8),
+        Text('${e.type} رقم ${e.no}', style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold)),
+      ])),
+      const SizedBox(height: 10),
+      _invRow('التاريخ', '${e.date.day}/${e.date.month}/${e.date.year}'),
+      _invRow('الفرع', e.branch),
+      _invRow('الاسم', e.party.isEmpty ? 'عميل نقدي' : e.party),
+      _invRow('الدفع', e.payment),
+      const Divider(thickness: 1.2),
+      for (int i = 0; i < e.rows.length; i++) Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [Expanded(child: Text('${i + 1}. ${e.rows[i].name}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16))), Text(fmt(e.rows[i].net), style: const TextStyle(fontWeight: FontWeight.bold, color: kGreen))]),
+        Text('${e.rows[i].item?.number ?? ''}   •   ${e.rows[i].qty.toStringAsFixed(0)} × ${fmt(e.rows[i].price)}', style: const TextStyle(color: Colors.grey, fontSize: 13)),
+        if ((e.rows[i].item?.barcode ?? '').isNotEmpty) Align(alignment: Alignment.center, child: Padding(padding: const EdgeInsets.only(top: 4), child: barcode128(e.rows[i].item!.barcode, height: 34, unit: 1.1))),
+      ])),
+      const Divider(thickness: 1.2),
+      _invRow('الصافي', fmt(e.subTotal < 0 ? 0 : e.subTotal)),
+      _invRow('الضريبة $taxRate%', fmt(e.tax)),
+      if (e.discAfterTax > 0) _invRow('خصم بعد الضريبة', fmt(e.discAfterTax)),
+      Container(margin: const EdgeInsets.only(top: 8), padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: kGreenLight, borderRadius: BorderRadius.circular(12)), child: Row(children: [const Expanded(child: Text('الإجمالي', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))), Text(fmt(e.total), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: kGreen))])),
+      const SizedBox(height: 14),
+      Center(child: barcode128(e.no)),
+      const SizedBox(height: 6),
+      const Text('شكرا لتعاملكم معنا', textAlign: TextAlign.center, style: TextStyle(color: Colors.grey)),
+    ])))),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('إغلاق')),
+      TextButton(onPressed: () async { final d = await invoicePdf(e); await Printing.layoutPdf(onLayout: (_) async => d); }, child: const Text('طباعة PDF')),
+      TextButton(onPressed: () async { final d = await invoicePdf(e); await Printing.sharePdf(bytes: d, filename: 'invoice-${e.no}.pdf'); }, child: const Text('إرسال PDF')),
+      ElevatedButton.icon(onPressed: () { Clipboard.setData(ClipboardData(text: invoiceText(e))); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اتنسخت، الصقها في واتساب'))); }, icon: const Icon(Icons.copy), label: const Text('نسخ للواتساب')),
+    ],
+  ));
+}
+
+Future<Uint8List> invoicePdf(InvoiceData e) async {
+  final font = await loadArabicFont();
+  final doc = pw.Document();
+  pw.TextStyle st(double s, {bool b = false, PdfColor? c}) => pw.TextStyle(font: font, fontSize: s, fontWeight: b ? pw.FontWeight.bold : pw.FontWeight.normal, color: c);
+  pw.Widget line(String a, String b, {bool bold = false}) => pw.Padding(padding: const pw.EdgeInsets.symmetric(vertical: 2), child: pw.Row(children: [pw.Expanded(child: pw.Text(a, style: st(bold ? 15 : 13, b: bold))), pw.Text(b, style: st(bold ? 15 : 13, b: bold))]));
+  doc.addPage(pw.MultiPage(pageFormat: PdfPageFormat.a4, margin: const pw.EdgeInsets.all(28), build: (_) => [
+    pw.Directionality(textDirection: pw.TextDirection.rtl, child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
+      pw.Container(padding: const pw.EdgeInsets.all(16), decoration: const pw.BoxDecoration(color: PdfColor.fromInt(0xFF1B5E20), borderRadius: pw.BorderRadius.all(pw.Radius.circular(12))), child: pw.Column(children: [
+        pw.Text(companyName, style: st(24, b: true, c: PdfColors.white)),
+        if (companyAddress.isNotEmpty) pw.Text(companyAddress, style: st(12, c: PdfColors.white)),
+        if (companyPhone.isNotEmpty) pw.Text('جوال: $companyPhone', style: st(12, c: PdfColors.white)),
+        if (companyTax.isNotEmpty) pw.Text('الرقم الضريبي: $companyTax', style: st(12, c: PdfColors.white)),
+        pw.SizedBox(height: 8),
+        pw.Text('${e.type} رقم ${e.no}', style: st(18, b: true, c: PdfColors.white)),
+      ])),
+      pw.SizedBox(height: 12),
+      line('التاريخ', '${e.date.day}/${e.date.month}/${e.date.year}'),
+      line('الفرع', e.branch),
+      line('الاسم', e.party.isEmpty ? 'عميل نقدي' : e.party),
+      line('الدفع', e.payment),
+      pw.Divider(thickness: 1.2),
+      for (int i = 0; i < e.rows.length; i++) pw.Padding(padding: const pw.EdgeInsets.symmetric(vertical: 6), child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
+        pw.Row(children: [pw.Expanded(child: pw.Text('${i + 1}. ${e.rows[i].name}', style: st(15, b: true))), pw.Text(fmt(e.rows[i].net), style: st(15, b: true))]),
+        pw.Text('${e.rows[i].item?.number ?? ''}   -   ${e.rows[i].qty.toStringAsFixed(0)} x ${fmt(e.rows[i].price)}', style: st(12, c: PdfColors.grey700)),
+        if ((e.rows[i].item?.barcode ?? '').isNotEmpty) pw.Center(child: pw.Padding(padding: const pw.EdgeInsets.only(top: 4), child: pw.BarcodeWidget(data: e.rows[i].item!.barcode, barcode: pw.Barcode.code128(), width: 150, height: 38, drawText: true))),
+      ])),
+      pw.Divider(thickness: 1.2),
+      line('الصافي', fmt(e.subTotal < 0 ? 0 : e.subTotal)),
+      line('الضريبة $taxRate%', fmt(e.tax)),
+      if (e.discAfterTax > 0) line('خصم بعد الضريبة', fmt(e.discAfterTax)),
+      pw.Container(margin: const pw.EdgeInsets.only(top: 8), padding: const pw.EdgeInsets.all(12), decoration: const pw.BoxDecoration(color: PdfColor.fromInt(0xFFE8F5E9), borderRadius: pw.BorderRadius.all(pw.Radius.circular(10))), child: pw.Row(children: [pw.Expanded(child: pw.Text('الإجمالي', style: st(17, b: true))), pw.Text(fmt(e.total), style: st(19, b: true))])),
+      pw.SizedBox(height: 18),
+      pw.Center(child: pw.BarcodeWidget(data: e.no, barcode: pw.Barcode.code128(), width: 190, height: 52, drawText: true)),
+      pw.SizedBox(height: 8),
+      pw.Center(child: pw.Text('شكرا لتعاملكم معنا', style: st(12, c: PdfColors.grey700))),
+    ])),
+  ]));
+  return doc.save();
+}
+void showInvoiceDialogold2(BuildContext context, InvoiceData e) {
   showDialog(context: context, builder: (_) => AlertDialog(
         title: Text('${e.type} رقم ${e.no}'),
         content: SingleChildScrollView(child: SelectableText(invoiceText(e))),
@@ -183,7 +308,7 @@ TextButton(onPressed: () async { final d = await invoicePdf(e); await Printing.s
         ],
       ));
 }
-Future<Uint8List> invoicePdf(dynamic e) async {
+Future<Uint8List> invoicePdfold(dynamic e) async {
   final font = await loadArabicFont();
   final doc = pw.Document();
   doc.addPage(pw.MultiPage(pageFormat: PdfPageFormat.a4, build: (_) => [
@@ -736,14 +861,7 @@ class _BarcodeState extends State<BarcodeWidget> {
         if (e.nameEn.isNotEmpty) Text(e.nameEn, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11, color: Colors.grey)),
         Text(e.number, style: const TextStyle(fontSize: 12)),
         const SizedBox(height: 6),
-        SizedBox(height: 42, child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          for (var ch in e.barcode.split('')) ...[
-            Container(width: 2.0 + (int.tryParse(ch) ?? 0) % 3, color: Colors.black),
-            const SizedBox(width: 2),
-            Container(width: 1.5, color: Colors.black),
-            const SizedBox(width: 3),
-          ],
-        ])),
+                barcode128(e.barcode, height: 42, unit: 1.1),
         Text(e.barcode, style: const TextStyle(letterSpacing: 2)),
         Text(fmt0(e.sell), style: const TextStyle(fontWeight: FontWeight.bold, color: kGreen)),
       ]));
