@@ -40,12 +40,15 @@ String normNum(String s) => norm(s).replaceAll(RegExp(r'[^a-z0-9]'), '');
 bool matchQ(String text, String q) => norm(text).contains(norm(q)) || (normNum(q).isNotEmpty && normNum(text).contains(normNum(q)));
 
 class Item {
-  String name, nameEn, number, barcode, unit, location, altNumbers;
+  String name, nameEn, number, 
+  
+  barcode, unit, location, altNumbers;
+  List<String> altBarcodes;
   double buy, sell, avgCost, lastBuy, lastSell;
   int stock;
   String lastSupplier, lastPurchaseDate, lastSaleDate;
-  Item({required this.name, this.nameEn = '', required this.number, required this.barcode, required this.unit, required this.buy, required this.sell, required this.stock, required this.location, this.altNumbers = '', double? avgCost, double? lastBuy, double? lastSell, this.lastSupplier = '', this.lastPurchaseDate = '', this.lastSaleDate = ''})
-      : avgCost = avgCost ?? buy, lastBuy = lastBuy ?? buy, lastSell = lastSell ?? sell;
+  Item({required this.name, this.nameEn = '', required this.number, required this.barcode, required this.unit, required this.buy, required this.sell, required this.stock, required this.location, this.altNumbers = '', List<String>? altBarcodes, double? avgCost, double? lastBuy, double? lastSell, this.lastSupplier = '', this.lastPurchaseDate = '', this.lastSaleDate = ''})
+      :altBarcodes = altBarcodes ?? [],  avgCost = avgCost ?? buy, lastBuy = lastBuy ?? buy, lastSell = lastSell ?? sell;
   double get profitPercent => avgCost == 0 ? 0 : (sell - avgCost) / avgCost * 100;
   bool matches(String q) => matchQ(name, q) || matchQ(nameEn, q) || matchQ(number, q) || matchQ(barcode, q) || matchQ(altNumbers, q) || matchQ(location, q);
 }
@@ -56,9 +59,10 @@ List<Item> allItems = [
   Item(name: 'بوجيهات', nameEn: 'Spark Plugs', number: '90919-01210', barcode: '6221004', unit: 'طقم', buy: 15, sell: 30, stock: 100, location: 'رف B2'),
   Item(name: 'مساعد أمامي', nameEn: 'Front Shock Absorber', number: '48510-0K010', barcode: '6221005', unit: 'حبة', buy: 300, sell: 450, stock: 8, location: 'رف C1'),
 ];
-
-class Party {
-  String name, phone, taxNumber;
+List<Item> alternativesOf(Item e) => allItems.where((i) => i.barcode != e.barcode && (e.altBarcodes.contains(i.barcode) || i.altBarcodes.contains(e.barcode))).toList();
+String altText(Item e) { var a = alternativesOf(e); return a.isEmpty ? '' : '\nبدائل: ' + a.map((x) => '${x.name} (${x.stock})').join('، '); }class Party {
+ class Party {
+   String name, phone, taxNumber;
   Party(this.name, this.phone, this.taxNumber);
 }
 List<Party> customers = [Party('عميل نقدي', '', ''), Party('أحمد علي - ورشة الأمل', '0550001111', '300111222300001'), Party('شركة النقل السريع', '0560002222', '300555666700002')];
@@ -113,7 +117,7 @@ class Voucher {
 List<Voucher> vouchers = [];
 Future<void> saveData() async {
   final p = await SharedPreferences.getInstance();
-    await p.setString('items', jsonEncode(allItems.map((e) => {'name': e.name, 'nameEn': e.nameEn, 'number': e.number, 'barcode': e.barcode, 'unit': e.unit, 'buy': e.buy, 'sell': e.sell, 'stock': e.stock, 'location': e.location, 'altNumbers': e.altNumbers, 'avgCost': e.avgCost, 'lastBuy': e.lastBuy, 'lastSell': e.lastSell, 'lastSupplier': e.lastSupplier, 'lastPurchaseDate': e.lastPurchaseDate, 'lastSaleDate': e.lastSaleDate}).toList()));
+    await p.setString('items', jsonEncode(allItems.map((e) => {'name': e.name, 'nameEn': e.nameEn, 'number': e.number, 'barcode': e.barcode, 'unit': e.unit, 'buy': e.buy, 'sell': e.sell, 'stock': e.stock, 'location': e.location, 'altNumbers': e.altNumbers, 'altBarcodes': e.altBarcodes, 'avgCost': e.avgCost, 'lastBuy': e.lastBuy, 'lastSell': e.lastSell, 'lastSupplier': e.lastSupplier, 'lastPurchaseDate': e.lastPurchaseDate, 'lastSaleDate': e.lastSaleDate}).toList()));
   await p.setString('customers', jsonEncode(customers.map((e) => {'name': e.name, 'phone': e.phone, 'taxNumber': e.taxNumber}).toList()));
   await p.setString('suppliers', jsonEncode(suppliers.map((e) => {'name': e.name, 'phone': e.phone, 'taxNumber': e.taxNumber}).toList()));
   await p.setString('accounts', jsonEncode(accounts.map((e) => {'code': e.code, 'name': e.name}).toList()));
@@ -127,7 +131,7 @@ Future<void> loadData() async {
   var s = p.getString('settings');
   if (s != null) { var m = jsonDecode(s); companyName = m['companyName'] ?? companyName; companyPhone = m['companyPhone'] ?? ''; companyAddress = m['companyAddress'] ?? ''; companyTax = m['companyTax'] ?? ''; userName = m['userName'] ?? userName; taxRate = (m['taxRate'] as num? ?? 15).toDouble(); }
   s = p.getString('items');  if (s != null) allItems = (jsonDecode(s) as List).map((e) => Item(name: e['name'], nameEn: e['nameEn'] ?? '', number: e['number'], barcode: e['barcode'], unit: e['unit'], buy: (e['buy'] as num).toDouble(), sell: (e['sell'] as num).toDouble(), stock: e['stock'], location: e['location'], altNumbers: e['altNumbers'] ?? '', avgCost: (e['avgCost'] as num?)?.toDouble(), lastBuy: (e['lastBuy'] as num?)?.toDouble(), lastSell: (e['lastSell'] as num?)?.toDouble(), lastSupplier: e['lastSupplier'] ?? '', lastPurchaseDate: e['lastPurchaseDate'] ?? '', lastSaleDate: e['lastSaleDate'] ?? '')).toList();
-   if (s != null) allItems = (jsonDecode(s) as List).map((e) => Item(name: e['name'], nameEn: e['nameEn'] ?? '', number: e['number'], barcode: e['barcode'], unit: e['unit'], buy: (e['buy'] as num).toDouble(), sell: (e['sell'] as num).toDouble(), stock: e['stock'], location: e['location'], altNumbers: e['altNumbers'] ?? '', avgCost: (e['avgCost'] as num?)?.toDouble(), lastBuy: (e['lastBuy'] as num?)?.toDouble(), lastSell: (e['lastSell'] as num?)?.toDouble(), lastSupplier: e['lastSupplier'] ?? '', lastPurchaseDate: e['lastPurchaseDate'] ?? '', lastSaleDate: e['lastSaleDate'] ?? '')).toList();
+   if (s != null) allItems = (jsonDecode(s) as List).map((e) => Item(name: e['name'], nameEn: e['nameEn'] ?? '', number: e['number'], barcode: e['barcode'], unit: e['unit'], buy: (e['buy'] as num).toDouble(), sell: (e['sell'] as num).toDouble(), stock: e['stock'], location: e['location'], altNumbers: e['altNumbers'] ?? '' altBarcodes: List<String>.from(e['altBarcodes'] ?? []),, avgCost: (e['avgCost'] as num?)?.toDouble(), lastBuy: (e['lastBuy'] as num?)?.toDouble(), lastSell: (e['lastSell'] as num?)?.toDouble(), lastSupplier: e['lastSupplier'] ?? '', lastPurchaseDate: e['lastPurchaseDate'] ?? '', lastSaleDate: e['lastSaleDate'] ?? '')).toList();
   s = p.getString('customers'); if (s != null) customers = (jsonDecode(s) as List).map((e) => Party(e['name'], e['phone'] ?? '', e['taxNumber'] ?? '')).toList();
    if (s != null) customers = (jsonDecode(s) as List).map((e) => Party(e['name'], e['phone'] ?? '', e['taxNumber'] ?? '')).toList(); s = p.getString('suppliers');
   s = p.getString('suppliers');
@@ -692,7 +696,7 @@ class _InventoryState extends State<InventoryWidget> {
         return Card(child: ListTile(
           leading: CircleAvatar(backgroundColor: e.stock <= 10 ? Colors.red[100] : kGreenLight, child: Icon(Icons.inventory_2, color: e.stock <= 10 ? kRed : kGreen)),
           title: Text(e.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-          subtitle: Text('${e.nameEn.isEmpty ? '' : '${e.nameEn}\n'}${e.number} - باركود ${e.barcode}\n${e.location} - شراء ${fmt0(e.buy)} - بيع ${fmt0(e.sell)} - ربح ${e.profitPercent.toStringAsFixed(1)}%'),
+          subtitle: Text('${e.nameEn.isEmpty ? '' : '${e.nameEn}\n'}${e.number} - باركود ${e.barcode}\n${e.location} - شراء ${fmt0(e.buy)} - بيع ${fmt0(e.sell)} - ربح ${e.profitPercent.toStringAsFixed(1)}%${altText(e)}'),
           isThreeLine: true,
           trailing: widget.mode == 'jard'
               ? SizedBox(width: 76, child: TextField(controller: jard[e.barcode], keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الفعلي', border: OutlineInputBorder(), isDense: true)))
@@ -722,6 +726,7 @@ class _InventoryState extends State<InventoryWidget> {
     var loc = TextEditingController(text: e?.location ?? '');
     var stock = TextEditingController(text: e == null ? '' : '${e.stock}');
     var alt = TextEditingController(text: e?.altNumbers ?? '');
+       var altBar = TextEditingController(text: e?.altBarcodes.join(',') ?? '');
     String error = '';
     showDialog(context: context, builder: (_) => StatefulBuilder(builder: (context, setD) {
           void fromProfit() {
@@ -742,6 +747,7 @@ class _InventoryState extends State<InventoryWidget> {
               TextField(controller: sell, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'سعر البيع'), onChanged: (_) => fromSell()),
               TextField(controller: profit, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'نسبة الربح % على الشراء'), onChanged: (_) => fromProfit()),
               TextField(controller: alt, decoration: const InputDecoration(labelText: 'أرقام بديلة، افصل بينها بفاصلة')),
+                            TextField(controller: altBar, decoration: const InputDecoration(labelText: 'باركودات الأصناف البديلة، افصل بينها بفاصلة')),
               TextField(controller: barcode, decoration: const InputDecoration(labelText: 'الباركود')),
               TextField(controller: unit, decoration: const InputDecoration(labelText: 'الوحدة')),
               TextField(controller: loc, decoration: const InputDecoration(labelText: 'الرف / الموقع')),
@@ -762,9 +768,10 @@ class _InventoryState extends State<InventoryWidget> {
                 }
                 setState(() {
                   if (e == null) {
-                    allItems.add(Item(name: name.text.trim(), nameEn: nameEn.text.trim(), number: number.text.trim(), barcode: barcode.text.trim().isEmpty ? '${6221000 + allItems.length + 1}' : barcode.text.trim(), unit: unit.text.trim(), buy: double.tryParse(buy.text) ?? 0, sell: double.tryParse(sell.text) ?? 0, stock: int.tryParse(stock.text) ?? 0, location: loc.text.trim(), altNumbers: alt.text.trim()));
+                    allItems.add(Item(name: name.text.trim(), nameEn: nameEn.text.trim(), number: number.text.trim(), barcode: barcode.text.trim().isEmpty ? '${6221000 + allItems.length + 1}' : barcode.text.trim(), unit: unit.text.trim(), buy: double.tryParse(buy.text) ?? 0, sell: double.tryParse(sell.text) ?? 0, stock: int.tryParse(stock.text) ?? 0, location: loc.text.trim(), altNumbers: alt.text.trim(), altBarcodes: altBar.text.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList()));
                   } else {
                     e.name = name.text.trim(); e.nameEn = nameEn.text.trim(); e.number = number.text.trim(); e.barcode = barcode.text.trim(); e.unit = unit.text.trim(); e.location = loc.text.trim(); e.altNumbers = alt.text.trim();
+                                         e.altBarcodes = altBar.text.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();                  e.altBarcodes = altBar.text.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
                     e.buy = double.tryParse(buy.text) ?? 0; e.sell = double.tryParse(sell.text) ?? 0; e.stock = int.tryParse(stock.text) ?? 0;
                   }
                 });
