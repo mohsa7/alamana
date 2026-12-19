@@ -59,7 +59,8 @@ List<Item> allItems = [
   Item(name: 'بوجيهات', nameEn: 'Spark Plugs', number: '90919-01210', barcode: '6221004', unit: 'طقم', buy: 15, sell: 30, stock: 100, location: 'رف B2'),
   Item(name: 'مساعد أمامي', nameEn: 'Front Shock Absorber', number: '48510-0K010', barcode: '6221005', unit: 'حبة', buy: 300, sell: 450, stock: 8, location: 'رف C1'),
 ];
-List<Item> alternativesOf(Item e) => allItems.where((i) => i.barcode != e.barcode && (e.altBarcodes.contains(i.barcode) || i.altBarcodes.contains(e.barcode))).toList();
+bool _isAlt(Item a, Item b) => a.altBarcodes.any((x) => normNum(x) == normNum(b.barcode) || normNum(x) == normNum(b.number));
+List<Item> alternativesOf(Item e) => allItems.where((i) => i.barcode != e.barcode && (_isAlt(e, i) || _isAlt(i, e))).toList();
 String altText(Item e) { var a = alternativesOf(e); return a.isEmpty ? '' : '\nبدائل: ' + a.map((x) => '${x.name} (${x.stock})').join('، '); }
  class Party {
    String name, phone, taxNumber;
@@ -657,6 +658,7 @@ class _InvoiceState extends State<InvoiceWidget> {
         ]))),
         IconButton(icon: const Icon(Icons.delete, color: kRed), onPressed: () => setState(() => rows.removeAt(i))),
       ]),
+      if (alternativesOf(e).isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Align(alignment: Alignment.centerRight, child: Text('البدائل: ${altText(e)}', style: const TextStyle(color: Colors.blue, fontWeight: FontWeight.bold)))),
       const SizedBox(height: 10),
       Row(children: [
         _num('الكمية', '${r.qty.toInt()}', 'q$i${e.barcode}', (v) => r.qty = v), const SizedBox(width: 8),
