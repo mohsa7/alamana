@@ -1,4 +1,4 @@
-import 'dart:convert';
+import 'dart:convert';import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -6,7 +6,7 @@ import 'dart:typed_data';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
-void main() => runApp(const MaterialApp(home: AlAmanaApp(), debugShowCheckedModeBanner: false));
+Future<pw.Font> loadArabicFont() async { final r = await (await HttpClient().getUrl(Uri.parse('https://raw.githubusercontent.com/google/fonts/main/ofl/zain/Zain-Regular.ttf'))).close(); final b = await r.fold<List<int>>([], (a, e) => a..addAll(e)); return pw.Font.ttf(ByteData.view(Uint8List.fromList(b).buffer)); }void main() => runApp(const MaterialApp(home: AlAmanaApp(), debugShowCheckedModeBanner: false));
 
 const Color kGreen = Color(0xFF1B5E20);
 const Color kGreenLight = Color(0xFFE8F5E9);
@@ -184,7 +184,7 @@ TextButton(onPressed: () async { final d = await invoicePdf(e); await Printing.s
       ));
 }
 Future<Uint8List> invoicePdf(dynamic e) async {
-  final font = await PdfGoogleFonts.almaraiRegular();
+  final font = await loadArabicFont();
   final doc = pw.Document();
   doc.addPage(pw.MultiPage(pageFormat: PdfPageFormat.a4, build: (_) => [
     pw.Directionality(textDirection: pw.TextDirection.rtl, child: pw.Text(invoiceText(e), style: pw.TextStyle(font: font, fontSize: 14, lineSpacing: 6))),
