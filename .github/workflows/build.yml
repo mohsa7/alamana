@@ -12,6 +12,8 @@ jobs:
       - run: sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/><application|' alamana_app/android/app/src/main/AndroidManifest.xml  
       - run: sed -i 's|http://||g; s|https://||g; s| _ | * |g' ./main.dart
       - run: cp ./main.dart alamana_app/lib/main.dart
+      - run: mkdir -p alamana_app/assets && curl -L -o alamana_app/assets/Cairo.ttf https://github.com/google/fonts/raw/main/ofl/cairo/Cairo%5Bwght%5D.ttf
+     - run: sed -i "/uses-material-design/a\\  assets:\n    - assets/Cairo.ttf" alamana_app/pubspec.yaml     
       - run: cd alamana_app && flutter pub add shared_preferences printing pdf share_plus url_launcher file_picker excel read_pdf_text barcode_widget
       - run: sed -i 's/signingConfig = signingConfigs.getByName("debug")/signingConfig = signingConfigs.getByName("debug")\n            isMinifyEnabled = false\n            isShrinkResources = false/' alamana_app/android/app/build.gradle.kts
       - run: cd alamana_app && flutter pub add shared_preferences && flutter build apk --release --no-shrink
