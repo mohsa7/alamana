@@ -60,7 +60,7 @@ List<Item> allItems = [
   Item(name: 'مساعد أمامي', nameEn: 'Front Shock Absorber', number: '48510-0K010', barcode: '6221005', unit: 'حبة', buy: 300, sell: 450, stock: 8, location: 'رف C1'),
 ];
 List<Item> alternativesOf(Item e) => allItems.where((i) => i.barcode != e.barcode && (e.altBarcodes.contains(i.barcode) || i.altBarcodes.contains(e.barcode))).toList();
-String altText(Item e) { var a = alternativesOf(e); return a.isEmpty ? '' : '\nبدائل: ' + a.map((x) => '${x.name} (${x.stock})').join('، '); }class Party {
+String altText(Item e) { var a = alternativesOf(e); return a.isEmpty ? '' : '\nبدائل: ' + a.map((x) => '${x.name} (${x.stock})').join('، '); }
  class Party {
    String name, phone, taxNumber;
   Party(this.name, this.phone, this.taxNumber);
@@ -131,7 +131,7 @@ Future<void> loadData() async {
   var s = p.getString('settings');
   if (s != null) { var m = jsonDecode(s); companyName = m['companyName'] ?? companyName; companyPhone = m['companyPhone'] ?? ''; companyAddress = m['companyAddress'] ?? ''; companyTax = m['companyTax'] ?? ''; userName = m['userName'] ?? userName; taxRate = (m['taxRate'] as num? ?? 15).toDouble(); }
   s = p.getString('items');  if (s != null) allItems = (jsonDecode(s) as List).map((e) => Item(name: e['name'], nameEn: e['nameEn'] ?? '', number: e['number'], barcode: e['barcode'], unit: e['unit'], buy: (e['buy'] as num).toDouble(), sell: (e['sell'] as num).toDouble(), stock: e['stock'], location: e['location'], altNumbers: e['altNumbers'] ?? '', avgCost: (e['avgCost'] as num?)?.toDouble(), lastBuy: (e['lastBuy'] as num?)?.toDouble(), lastSell: (e['lastSell'] as num?)?.toDouble(), lastSupplier: e['lastSupplier'] ?? '', lastPurchaseDate: e['lastPurchaseDate'] ?? '', lastSaleDate: e['lastSaleDate'] ?? '')).toList();
-   if (s != null) allItems = (jsonDecode(s) as List).map((e) => Item(name: e['name'], nameEn: e['nameEn'] ?? '', number: e['number'], barcode: e['barcode'], unit: e['unit'], buy: (e['buy'] as num).toDouble(), sell: (e['sell'] as num).toDouble(), stock: e['stock'], location: e['location'], altNumbers: e['altNumbers'] ?? '' altBarcodes: List<String>.from(e['altBarcodes'] ?? []),, avgCost: (e['avgCost'] as num?)?.toDouble(), lastBuy: (e['lastBuy'] as num?)?.toDouble(), lastSell: (e['lastSell'] as num?)?.toDouble(), lastSupplier: e['lastSupplier'] ?? '', lastPurchaseDate: e['lastPurchaseDate'] ?? '', lastSaleDate: e['lastSaleDate'] ?? '')).toList();
+   if (s != null) allItems = (jsonDecode(s) as List).map((e) => Item(name: e['name'], nameEn: e['nameEn'] ?? '', number: e['number'], barcode: e['barcode'], unit: e['unit'], buy: (e['buy'] as num).toDouble(), sell: (e['sell'] as num).toDouble(), stock: e['stock'], location: e['location'], altNumbers: e['altNumbers'] ?? '', altBarcodes: List<String>.from(e['altBarcodes'] ?? []), avgCost: (e['avgCost'] as num?)?.toDouble(), lastBuy: (e['lastBuy'] as num?)?.toDouble(), lastSell: (e['lastSell'] as num?)?.toDouble(), lastSupplier: e['lastSupplier'] ?? '', lastPurchaseDate: e['lastPurchaseDate'] ?? '', lastSaleDate: e['lastSaleDate'] ?? '')).toList();
   s = p.getString('customers'); if (s != null) customers = (jsonDecode(s) as List).map((e) => Party(e['name'], e['phone'] ?? '', e['taxNumber'] ?? '')).toList();
    if (s != null) customers = (jsonDecode(s) as List).map((e) => Party(e['name'], e['phone'] ?? '', e['taxNumber'] ?? '')).toList(); s = p.getString('suppliers');
   s = p.getString('suppliers');
