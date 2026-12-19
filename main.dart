@@ -2,7 +2,10 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
+import 'dart:typed_data';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
 void main() => runApp(const MaterialApp(home: AlAmanaApp(), debugShowCheckedModeBanner: false));
 
 const Color kGreen = Color(0xFF1B5E20);
@@ -174,12 +177,20 @@ void showInvoiceDialog(BuildContext context, InvoiceData e) {
         title: Text('${e.type} رقم ${e.no}'),
         content: SingleChildScrollView(child: SelectableText(invoiceText(e))),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('إغلاق')),
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('إغلاق')),TextButton(onPressed: () async { final d = await invoicePdf(e); await Printing.layoutPdf(onLayout: (_) async => d); }, child: const Text('طباعة PDF')),
+TextButton(onPressed: () async { final d = await invoicePdf(e); await Printing.sharePdf(bytes: d, filename: 'invoice.pdf'); }, child: const Text('إرسال PDF')),
           ElevatedButton.icon(onPressed: () { Clipboard.setData(ClipboardData(text: invoiceText(e))); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اتنسخت، الصقها في واتساب'))); }, icon: const Icon(Icons.copy), label: const Text('نسخ للواتساب')),
         ],
       ));
 }
-
+Future<Uint8List> invoicePdf(Entry e) async {
+  final font = await PdfGoogleFonts.cairoRegular();
+  final doc = pw.Document();
+  doc.addPage(pw.MultiPage(pageFormat: PdfPageFormat.a4, build: (_) => [
+    pw.Directionality(textDirection: pw.TextDirection.rtl, child: pw.Text(invoiceText(e), style: pw.TextStyle(font: font, fontSize: 14, lineSpacing: 6))),
+  ]));
+  return doc.save();
+}
 class AlAmanaApp extends StatefulWidget {
   const AlAmanaApp({super.key});
   @override
