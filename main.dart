@@ -184,7 +184,7 @@ TextButton(onPressed: () async { final d = await invoicePdf(e); await Printing.s
       ));
 }
 Future<Uint8List> invoicePdf(dynamic e) async {
-  final font = await PdfGoogleFonts.ibmPlexSansArabicRegular();
+  final font = await PdfGoogleFonts.almaraiRegular();
   final doc = pw.Document();
   doc.addPage(pw.MultiPage(pageFormat: PdfPageFormat.a4, build: (_) => [
     pw.Directionality(textDirection: pw.TextDirection.rtl, child: pw.Text(invoiceText(e), style: pw.TextStyle(font: font, fontSize: 14, lineSpacing: 6))),
