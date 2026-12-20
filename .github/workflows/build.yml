@@ -14,6 +14,7 @@ jobs:
       - run: mkdir -p alamana_app/assets/fonts && curl -L -o alamana_app/assets/fonts/Zain-Regular.ttf https://github.com/google/fonts/raw/main/ofl/zain/Zain-Regular.ttf
       - run: sed -i '/^flutter:/a\  assets:\n    - assets/fonts/' alamana_app/pubspec.yaml
       - run: cd alamana_app && flutter pub add shared_preferences printing pdf share_plus url_launcher file_picker excel read_pdf_text barcode_widget
+        qr_flutter
       - run: sed -i 's/signingConfig = signingConfigs.getByName("debug")/signingConfig = signingConfigs.getByName("debug")\n            isMinifyEnabled = false\n            isShrinkResources = false/' alamana_app/android/app/build.gradle.kts
       - run: cd alamana_app && flutter build apk --release --no-shrink
       - uses: actions/upload-artifact@v4
