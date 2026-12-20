@@ -812,7 +812,6 @@ class _InventoryState extends State<InventoryWidget> {
                 ])),
               const SizedBox(height: 8),
               Align(alignment: Alignment.center, child: IconButton.filled(onPressed: pickAlt, icon: const Icon(Icons.add), style: IconButton.styleFrom(backgroundColor: kGreen))),
-              TextField(controller: barcode, decoration: const InputDecoration(labelText: 'الباركود')),
               TextField(controller: unit, decoration: const InputDecoration(labelText: 'الوحدة')),
               TextField(controller: loc, decoration: const InputDecoration(labelText: 'الرف / الموقع')),
               TextField(controller: stock, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'المخزون')),
@@ -826,18 +825,18 @@ class _InventoryState extends State<InventoryWidget> {
                 if (name.text.trim().isEmpty && nameEn.text.trim().isEmpty) { setD(() => error = 'اكتب اسم الصنف'); return; }
                 var dupNum = allItems.where((i) => i != e && normNum(i.number) == normNum(number.text));
                 if (dupNum.isNotEmpty) { setD(() => error = 'الرقم موجود مسبقًا: ${dupNum.first.name}'); return; }
-                if (barcode.text.trim().isNotEmpty) {
-                  var dupBar = allItems.where((i) => i != e && normNum(i.barcode) == normNum(barcode.text));
+                if (number.text.trim().isNotEmpty) {
+                  var dupBar = allItems.where((i) => i != e && normNum(i.barcode) == normNum(number.text));
                   if (dupBar.isNotEmpty) { setD(() => error = 'الباركود موجود مسبقًا: ${dupBar.first.name}'); return; }
                 }
                                 setState(() {
                   if (e == null) {
-                    allItems.add(Item(name: name.text.trim(), nameEn: nameEn.text.trim(), number: number.text.trim(), barcode: barcode.text.trim().isEmpty ? '${6221000 + allItems.length + 1}' : barcode.text.trim(), unit: unit.text.trim(), buy: double.tryParse(buy.text) ?? 0, sell: double.tryParse(sell.text) ?? 0, stock: int.tryParse(stock.text) ?? 0, location: loc.text.trim(), altBarcodes: alts.map((a) => a.barcode).toList()));
+                    allItems.add(Item(name: name.text.trim(), nameEn: nameEn.text.trim(), number: number.text.trim(), barcode: number.text.trim().isEmpty ? '${6221000 + allItems.length + 1}' : number.text.trim(), unit: unit.text.trim(), buy: double.tryParse(buy.text) ?? 0, sell: double.tryParse(sell.text) ?? 0, stock: int.tryParse(stock.text) ?? 0, location: loc.text.trim(), altBarcodes: alts.map((a) => a.barcode).toList()));
                   } else {
                     e.name = name.text.trim();
                     e.nameEn = nameEn.text.trim();
                     e.number = number.text.trim();
-                    e.barcode = barcode.text.trim();
+                    e.barcode =number.text.trim();
                     e.unit = unit.text.trim();
                     e.buy = double.tryParse(buy.text) ?? 0;
                     e.avgCost = e.buy;
