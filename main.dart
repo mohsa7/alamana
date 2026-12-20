@@ -669,7 +669,31 @@ class _InvoiceState extends State<InvoiceWidget> {
       Row(children: [
         _num('خصم قيمة', '${r.discAmount}', 'da$i${e.barcode}', (v) => r.discAmount = v), const SizedBox(width: 8),
         _num('حسمومات', '${r.deductions}', 'dd$i${e.barcode}', (v) => r.deductions = v), const SizedBox(width: 8),
-        Expanded(child: TextFormField(initialValue: r.note, decoration: dec('ملاحظة'), onChanged: (v) => r.note = v)),
+        Expanded(child: OutlinedButton(
+  onPressed: alternativesOf(e).isEmpty ? null : () {
+    showModalBottomSheet(context: context, builder: (_) => ListView(
+      shrinkWrap: true,
+      children: [
+        const ListTile(title: Text('اختر بديل')),
+        for (var a in alternativesOf(e))
+          ListTile(
+            title: Text(a.name),
+            subtitle: Text('رقم: ${a.barcode}   مخزون: ${fmt(a.stock)}   سعر: ${fmt(a.sell)}'),
+            onTap: () {
+              setState(() {
+                r.item = a;
+                r.price = isPurchase ? a.buy : a.sell;
+                r.discPercent = 0;
+                r.discAmount = 0;
+              });
+              Navigator.pop(context);
+            },
+          ),
+      ],
+    ));
+  },
+  child: const Text('البدائل'),
+)),
       ]),
       const SizedBox(height: 10),
       Text('الصافي: ${fmt(r.net)} - الضريبة: ${fmt(r.tax)} - الإجمالي: ${fmt(r.total)}', style: const TextStyle(fontWeight: FontWeight.bold, color: kGreen)),
