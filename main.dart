@@ -93,7 +93,7 @@ class InvoiceData {
   double get tax => (subTotal < 0 ? 0 : subTotal) * taxRate / 100;
   double get totalBefore => (subTotal < 0 ? 0 : subTotal) + tax;
   double get total => (totalBefore - discAfterTax) < 0 ? 0 : totalBefore - discAfterTax;
-  double get remaining => total-paidAmount;
+  double get remaining => (total - paidAmount) < 0 ? 0 : total - paidAmount;
   double get qtyTotal => rows.fold(0.0, (s, r) => s + r.qty);
   double get profit => rows.fold(0.0, (s, r) => r.item == null ? s : s + (r.net - r.item!.buy * r.qty));
 }
@@ -124,7 +124,7 @@ Future<void> saveData() async {
   await p.setString('suppliers', jsonEncode(suppliers.map((e) => {'name': e.name, 'phone': e.phone, 'taxNumber': e.taxNumber}).toList()));
   await p.setString('accounts', jsonEncode(accounts.map((e) => {'code': e.code, 'name': e.name}).toList()));
   await p.setString('vouchers', jsonEncode(vouchers.map((e) => {'type': e.type, 'account': e.account, 'name': e.name, 'amount': e.amount, 'note': e.note, 'date': e.date.toIso8601String()}).toList()));
-  await p.setString('invoices', jsonEncode(savedInvoices.map((e) => {'no': e.no, 'type': e.type, 'branch': e.branch, 'party': e.party, 'payment': e.payment, 'paidAmount': e.paidAmount,'sellerTax': e.sellerTax, 'phone': e.phone, 'extraDisc': e.extraDisc, 'discAfterTax': e.discAfterTax, 'received': e.received, 'date': e.date.toIso8601String(), 'rows': e.rows.map((r) => {'barcode': r.item?.barcode, 'qty': r.qty, 'price': r.price, 'discPercent': r.discPercent, 'discAmount': r.discAmount, 'deductions': r.deductions, 'note': r.note, 'displayName': r.displayName}).toList()}).toList()));
+  await p.setString('invoices', jsonEncode(savedInvoices.map((e) => {'no': e.no, 'type': e.type, 'branch': e.branch, 'party': e.party, 'payment': e.payment, 'paidAmount': e.paidAmount,'sellerTax': e.sellerTax, 'buyerTax': e.buyerTax, 'phone': e.phone, 'extraDisc': e.extraDisc, 'discAfterTax': e.discAfterTax, 'received': e.received, 'date': e.date.toIso8601String(), 'rows': e.rows.map((r) => {'barcode': r.item?.barcode, 'qty': r.qty, 'price': r.price, 'discPercent': r.discPercent, 'discAmount': r.discAmount, 'deductions': r.deductions, 'note': r.note, 'displayName': r.displayName}).toList()}).toList()));
   await p.setString('settings', jsonEncode({'companyName': companyName, 'companyPhone': companyPhone, 'companyAddress': companyAddress, 'companyTax': companyTax, 'userName': userName, 'taxRate': taxRate}));
 }
 
@@ -149,7 +149,7 @@ Future<void> loadData() async {
         var m = allItems.where((i) => i.barcode == r['barcode']);
         return InvRow(item: m.isEmpty ? null : m.first, qty: (r['qty'] as num).toDouble(), price: (r['price'] as num).toDouble(), discPercent: (r['discPercent'] as num? ?? 0).toDouble(), discAmount: (r['discAmount'] as num? ?? 0).toDouble(), deductions: (r['deductions'] as num? ?? 0).toDouble(), note: r['note'] ?? '', displayName: r['displayName'] ?? '');
       }).toList();
-      return InvoiceData(no: e['no'], type: e['type'], rows: rows, date: DateTime.parse(e['date']), branch: e['branch'], party: e['party'] ?? '', payment: e['payment'] ?? 'نقدي', phone: e['phone'] ?? '', extraDisc: (e['extraDisc'] as num? ?? 0).toDouble(), discAfterTax: (e['discAfterTax'] as num? ?? 0).toDouble(), received: e['received'] ?? false, paidAmount: (e['paidAmount'] as num? ?? 0).toDouble());
+      return InvoiceData(no: e['no'], type: e['type'], rows: rows, date: DateTime.parse(e['date']), branch: e['branch'], party: e['party'] ?? '', payment: e['payment'] ?? 'نقدي', phone: e['phone'] ?? '', extraDisc: (e['extraDisc'] as num? ?? 0).toDouble(), discAfterTax: (e['discAfterTax'] as num? ?? 0).toDouble(), received: e['received'] ?? false, sellerTax: (e['sellerTax'] as num? ?? 0).toDouble(), buyerTax: (e['buyerTax'] as num? ?? 0).toDouble(), paidAmount: (e['paidAmount'] as num? ?? 0).toDouble());
     }).toList();
   }
 }
