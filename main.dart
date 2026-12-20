@@ -716,44 +716,7 @@ class _InventoryState extends State<InventoryWidget> {
     ]));
   }
 
-  void _editItem(Item? e) {
-    var number = TextEditingController(text: e?.number ?? '');
-    var name = TextEditingController(text: e?.name ?? '');
-    var nameEn = TextEditingController(text: e?.nameEn ?? '');
-    var buy = TextEditingController(text: e == null ? '' : '${e.buy}');
-    var sell = TextEditingController(text: e == null ? '' : '${e.sell}');
-    var profit = TextEditingController(text: e == null ? '' : e.profitPercent.toStringAsFixed(1));
-    var barcode = TextEditingController(text: e?.barcode ?? '');
-    var unit = TextEditingController(text: e?.unit ?? 'حبة');
-    var loc = TextEditingController(text: e?.location ?? '');
-    var stock = TextEditingController(text: e == null ? '' : '${e.stock}');
-    var alt = TextEditingController(text: e?.altNumbers ?? '');
-       var altBar = TextEditingController(text: e?.altBarcodes.join(',') ?? '');
-    String error = '';
-    showDialog(context: context, builder: (_) => StatefulBuilder(builder: (context, setD) {
-          void fromProfit() {
-            var b = double.tryParse(buy.text) ?? 0, p = double.tryParse(profit.text);
-            if (b > 0 && p != null) sell.text = (b * (1 + p / 100)).toStringAsFixed(2);
-          }
-          void fromSell() {
-            var b = double.tryParse(buy.text) ?? 0, s = double.tryParse(sell.text);
-            if (b > 0 && s != null) profit.text = ((s - b) / b * 100).toStringAsFixed(1);
-          }
-          return AlertDialog(
-            title: Text(e == null ? 'صنف جديد' : 'تعديل صنف'),
-            content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-              TextField(controller: number, decoration: const InputDecoration(labelText: 'رقم الصنف')),
-              TextField(controller: name, decoration: const InputDecoration(labelText: 'اسم الصنف بالعربي')),
-              TextField(controller: nameEn, decoration: const InputDecoration(labelText: 'اسم الصنف بالإنجليزي')),
-              TextField(controller: buy, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'سعر الشراء'), onChanged: (_) => fromProfit()),
-              TextField(controller: sell, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'سعر البيع'), onChanged: (_) => fromSell()),
-              TextField(controller: profit, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'نسبة الربح % على الشراء'), onChanged: (_) => fromProfit()),
-              TextField(controller: alt, decoration: const InputDecoration(labelText: 'أرقام بديلة، افصل بينها بفاصلة')),
-                            TextField(controller: altBar, decoration: const InputDecoration(labelText: 'باركودات الأصناف البديلة، افصل بينها بفاصلة')),
-              TextField(controller: barcode, decoration: const InputDecoration(labelText: 'الباركود')),
-              TextField(controller: unit, decoration: const InputDecoration(labelText: 'الوحدة')),
-              TextField(controller: loc, decoration: const InputDecoration(labelText: 'الرف / الموقع')),
-              TextField(controller: stock, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'المخزون')),
+
   void _editItem(Item? e) {
     var number = TextEditingController(text: e?.number ?? '');
     var name = TextEditingController(text: e?.name ?? '');
@@ -843,27 +806,33 @@ class _InventoryState extends State<InventoryWidget> {
                   var dupBar = allItems.where((i) => i != e && normNum(i.barcode) == normNum(barcode.text));
                   if (dupBar.isNotEmpty) { setD(() => error = 'الباركود موجود مسبقًا: ${dupBar.first.name}'); return; }
                 }
-                setState(() {
+                                setState(() {
                   if (e == null) {
-                    allItems.add(Item(name: name.text.trim(), nameEn: nameEn.text.trim(), number: number.text.trim(), barcode: barcode.text.trim().isEmpty ? '${6221000 + allItems.length + 1}' : barcode.text.trim(), unit: unit.text.trim(), buy: double.tryParse(buy.text) ?? 0, sell: double.tryParse(sell.text) ?? 0));
-} else {
-e.name = name.text.trim();
-e.nameEn = nameEn.text.trim();
-e.number = number.text.trim();
-e.barcode = barcode.text.trim();
-e.unit = unit.text.trim();
-e.buy = double.tryParse(buy.text) ?? 0;
-e.sell = double.tryParse(sell.text) ?? 0;
+                    allItems.add(Item(name: name.text.trim(), nameEn: nameEn.text.trim(), number: number.text.trim(), barcode: barcode.text.trim().isEmpty ? '${6221000 + allItems.length + 1}' : barcode.text.trim(), unit: unit.text.trim(), buy: double.tryParse(buy.text) ?? 0, sell: double.tryParse(sell.text) ?? 0, stock: int.tryParse(stock.text) ?? 0, location: loc.text.trim(), altBarcodes: alts.map((a) => a.barcode).toList()));
+                  } else {
+                    e.name = name.text.trim();
+                    e.nameEn = nameEn.text.trim();
+                    e.number = number.text.trim();
+                    e.barcode = barcode.text.trim();
+                    e.unit = unit.text.trim();
+                    e.buy = double.tryParse(buy.text) ?? 0;
+                    e.avgCost = e.buy;
+                    e.sell = double.tryParse(sell.text) ?? 0;
+                    e.stock = int.tryParse(stock.text) ?? e.stock;
+                    e.location = loc.text.trim();
+                    e.altBarcodes = alts.map((a) => a.barcode).toList();
+                  }
+                });
+                saveData();
+                if (mounted) setState(() {});
+                if (context.mounted) Navigator.pop(context);
+              }, child: const Text('حفظ')),
+            ],
+          );
+        }));
+  }
 }
-});
- saveAll();
-if (mounted) setState(() {});
-if (context.mounted) Navigator.pop(context);
-}, child: const Text('حفظ')),
-])),
-);
-});
-}
+
 class BulkAddWidget extends StatefulWidget {
   const BulkAddWidget({super.key});
   @override
