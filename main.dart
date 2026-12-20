@@ -83,10 +83,10 @@ class InvRow {
 }
 
 class InvoiceData {
-  String no, type, branch, party, payment, phone,sellerTax,buyerTax;
+  String no, type, branch, party, payment, phone;
   List<InvRow> rows;
   DateTime date;
-  double extraDisc, discAfterTax,paidAmount;
+  double extraDisc, ;discAfterTax,paidAmount,sellerTax,buyerTax;
   bool received;
   InvoiceData({required this.no, required this.type, required this.rows, required this.date, required this.branch, this.party = '', this.payment = 'نقدي', this.phone = '', this.extraDisc = 0, this.discAfterTax = 0, this.received = false,this.sellerTax='',this.buyerTax='',this.paidAmount=0});
   double get subTotal => rows.fold(0.0, (s, r) => s + r.net) - extraDisc;
