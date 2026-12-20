@@ -1132,6 +1132,7 @@ class _SettingsState extends State<SettingsWidget> {
         }, child: const Text('حفظ الإعدادات', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
       ]));
 }
+ }                                     
 class PartiesWidget extends StatefulWidget {
   final bool isCustomer;
   const PartiesWidget({super.key, required this.isCustomer});
