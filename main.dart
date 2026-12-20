@@ -678,7 +678,7 @@ class _InvoiceState extends State<InvoiceWidget> {
         for (var a in alternativesOf(e))
           ListTile(
             title: Text(a.name),
-            subtitle: Text('رقم: ${a.barcode}   مخزون: ${fmt(a.stock)}   سعر: ${fmt(a.sell)}'),
+           subtitle: Text('رقم: ${a.barcode}   مخزون: ${a.stock}   سعر: ${fmt(a.sell)}'),
             onTap: () {
               setState(() {
                 r.item = a;
