@@ -86,13 +86,14 @@ class InvoiceData {
   String no, type, branch, party, payment, phone,sellerTax,buyerTax;
   List<InvRow> rows;
   DateTime date;
-  double extraDisc, discAfterTax;
+  double extraDisc, discAfterTax,paidAmount;
   bool received;
-  InvoiceData({required this.no, required this.type, required this.rows, required this.date, required this.branch, this.party = '', this.payment = 'نقدي', this.phone = '', this.extraDisc = 0, this.discAfterTax = 0, this.received = false,this.sellerTax='',this.buyerTax=''});
+  InvoiceData({required this.no, required this.type, required this.rows, required this.date, required this.branch, this.party = '', this.payment = 'نقدي', this.phone = '', this.extraDisc = 0, this.discAfterTax = 0, this.received = false,this.sellerTax='',this.buyerTax='',this.paidAmount=0});
   double get subTotal => rows.fold(0.0, (s, r) => s + r.net) - extraDisc;
   double get tax => (subTotal < 0 ? 0 : subTotal) * taxRate / 100;
   double get totalBefore => (subTotal < 0 ? 0 : subTotal) + tax;
   double get total => (totalBefore - discAfterTax) < 0 ? 0 : totalBefore - discAfterTax;
+  double get remaining => total-paidAmount;
   double get qtyTotal => rows.fold(0.0, (s, r) => s + r.qty);
   double get profit => rows.fold(0.0, (s, r) => r.item == null ? s : s + (r.net - r.item!.buy * r.qty));
 }
@@ -123,7 +124,7 @@ Future<void> saveData() async {
   await p.setString('suppliers', jsonEncode(suppliers.map((e) => {'name': e.name, 'phone': e.phone, 'taxNumber': e.taxNumber}).toList()));
   await p.setString('accounts', jsonEncode(accounts.map((e) => {'code': e.code, 'name': e.name}).toList()));
   await p.setString('vouchers', jsonEncode(vouchers.map((e) => {'type': e.type, 'account': e.account, 'name': e.name, 'amount': e.amount, 'note': e.note, 'date': e.date.toIso8601String()}).toList()));
-  await p.setString('invoices', jsonEncode(savedInvoices.map((e) => {'no': e.no, 'type': e.type, 'branch': e.branch, 'party': e.party, 'payment': e.payment, 'phone': e.phone, 'extraDisc': e.extraDisc, 'discAfterTax': e.discAfterTax, 'received': e.received, 'date': e.date.toIso8601String(), 'rows': e.rows.map((r) => {'barcode': r.item?.barcode, 'qty': r.qty, 'price': r.price, 'discPercent': r.discPercent, 'discAmount': r.discAmount, 'deductions': r.deductions, 'note': r.note, 'displayName': r.displayName}).toList()}).toList()));
+  await p.setString('invoices', jsonEncode(savedInvoices.map((e) => {'no': e.no, 'type': e.type, 'branch': e.branch, 'party': e.party, 'payment': e.payment, 'paidAmount': e.paidAmount,'sellerTax': e.sellerTax, 'phone': e.phone, 'extraDisc': e.extraDisc, 'discAfterTax': e.discAfterTax, 'received': e.received, 'date': e.date.toIso8601String(), 'rows': e.rows.map((r) => {'barcode': r.item?.barcode, 'qty': r.qty, 'price': r.price, 'discPercent': r.discPercent, 'discAmount': r.discAmount, 'deductions': r.deductions, 'note': r.note, 'displayName': r.displayName}).toList()}).toList()));
   await p.setString('settings', jsonEncode({'companyName': companyName, 'companyPhone': companyPhone, 'companyAddress': companyAddress, 'companyTax': companyTax, 'userName': userName, 'taxRate': taxRate}));
 }
 
@@ -148,7 +149,7 @@ Future<void> loadData() async {
         var m = allItems.where((i) => i.barcode == r['barcode']);
         return InvRow(item: m.isEmpty ? null : m.first, qty: (r['qty'] as num).toDouble(), price: (r['price'] as num).toDouble(), discPercent: (r['discPercent'] as num? ?? 0).toDouble(), discAmount: (r['discAmount'] as num? ?? 0).toDouble(), deductions: (r['deductions'] as num? ?? 0).toDouble(), note: r['note'] ?? '', displayName: r['displayName'] ?? '');
       }).toList();
-      return InvoiceData(no: e['no'], type: e['type'], rows: rows, date: DateTime.parse(e['date']), branch: e['branch'], party: e['party'] ?? '', payment: e['payment'] ?? 'نقدي', phone: e['phone'] ?? '', extraDisc: (e['extraDisc'] as num? ?? 0).toDouble(), discAfterTax: (e['discAfterTax'] as num? ?? 0).toDouble(), received: e['received'] ?? false);
+      return InvoiceData(no: e['no'], type: e['type'], rows: rows, date: DateTime.parse(e['date']), branch: e['branch'], party: e['party'] ?? '', payment: e['payment'] ?? 'نقدي', phone: e['phone'] ?? '', extraDisc: (e['extraDisc'] as num? ?? 0).toDouble(), discAfterTax: (e['discAfterTax'] as num? ?? 0).toDouble(), received: e['received'] ?? false, paidAmount: (e['paidAmount'] as num? ?? 0).toDouble());
     }).toList();
   }
 }
@@ -485,7 +486,7 @@ class _InvoiceState extends State<InvoiceWidget> {
   Party? party;
   String query = '';
   double extraDiscValue = 0, extraDiscPercent = 0, discAfterTax = 0;
-  var searchCtrl = TextEditingController(), phoneCtrl = TextEditingController(), refCtrl = TextEditingController(), desiredCtrl = TextEditingController();
+  var searchCtrl = TextEditingController(), phoneCtrl = TextEditingController(), refCtrl = TextEditingController(), desiredCtrl = TextEditingController(), paidCtrl = TextEditingController();
   bool get isPurchase => widget.type.contains('مشتريات') || widget.type == 'طلب شراء';
   double get gross => rows.fold(0.0, (s, r) => s + r.gross);
   double get rowsDisc => rows.fold(0.0, (s, r) => s + r.disc);
@@ -556,7 +557,7 @@ class _InvoiceState extends State<InvoiceWidget> {
 
   void _save() {
     if (rows.isEmpty) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ضيف صنف واحد على الأقل'))); return; }
-    var inv = InvoiceData(no: '${savedInvoices.length + 1001}', type: widget.type, rows: List.from(rows), date: DateTime.now(), branch: branch, party: party?.name ?? '', payment: payment, phone: phoneCtrl.text.trim(), extraDisc: extraDisc, discAfterTax: discAfterTax);
+    var inv = InvoiceData(no: '${savedInvoices.length + 1001}', type: widget.type, rows: List.from(rows), date: DateTime.now(), branch: branch, party: party?.name ?? '', payment: payment, phone: phoneCtrl.text.trim(), extraDisc: extraDisc, discAfterTax: discAfterTax, paidAmount: double.tryParse(paidCtrl.text) ?? 0);
     savedInvoices.add(inv);
     for (var r in rows) {
       if (widget.type == 'فاتورة مبيعات') r.item!.stock -= r.qty.toInt();
@@ -565,7 +566,7 @@ class _InvoiceState extends State<InvoiceWidget> {
       if (widget.type == 'مردود مشتريات') r.item!.stock -= r.qty.toInt();
     }
     saveData(); widget.onSaved();
-    setState(() { rows = []; extraDiscValue = 0; extraDiscPercent = 0; discAfterTax = 0; desiredCtrl.clear(); });
+    setState(() { rows = []; extraDiscValue = 0; extraDiscPercent = 0; discAfterTax = 0; desiredCtrl.clear(); paidCtrl.clear();});
     showInvoiceDialog(context, inv);
   }
   @override
