@@ -754,6 +754,81 @@ class _InventoryState extends State<InventoryWidget> {
               TextField(controller: unit, decoration: const InputDecoration(labelText: 'الوحدة')),
               TextField(controller: loc, decoration: const InputDecoration(labelText: 'الرف / الموقع')),
               TextField(controller: stock, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'المخزون')),
+  void _editItem(Item? e) {
+    var number = TextEditingController(text: e?.number ?? '');
+    var name = TextEditingController(text: e?.name ?? '');
+    var nameEn = TextEditingController(text: e?.nameEn ?? '');
+    var buy = TextEditingController(text: e == null ? '' : '${e.buy}');
+    var sell = TextEditingController(text: e == null ? '' : '${e.sell}');
+    var profit = TextEditingController(text: e == null ? '' : e.profitPercent.toStringAsFixed(1));
+    var barcode = TextEditingController(text: e?.barcode ?? '');
+    var unit = TextEditingController(text: e?.unit ?? 'حبة');
+    var loc = TextEditingController(text: e?.location ?? '');
+    var stock = TextEditingController(text: e == null ? '' : '${e.stock}');
+    var alts = e == null ? <Item>[] : alternativesOf(e);
+    String error = '';
+    showDialog(context: context, builder: (_) => StatefulBuilder(builder: (context, setD) {
+          void fromProfit() {
+            var b = double.tryParse(buy.text) ?? 0, p = double.tryParse(profit.text);
+            if (b > 0 && p != null) sell.text = (b * (1 + p / 100)).toStringAsFixed(2);
+          }
+          void fromSell() {
+            var b = double.tryParse(buy.text) ?? 0, s = double.tryParse(sell.text);
+            if (b > 0 && s != null) profit.text = ((s - b) / b * 100).toStringAsFixed(1);
+          }
+          void pickAlt() {
+            var q = TextEditingController();
+            showDialog(context: context, builder: (_) => StatefulBuilder(builder: (context2, setP) {
+                  var list = allItems.where((i) => i != e && !alts.contains(i) && (q.text.isEmpty || i.matches(q.text))).toList();
+                  return AlertDialog(
+                    title: const Text('البدائل'),
+                    content: SizedBox(width: double.maxFinite, child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      TextField(controller: q, decoration: const InputDecoration(labelText: 'بحث برقم الصنف أو اسمه', prefixIcon: Icon(Icons.search)), onChanged: (_) => setP(() {})),
+                      const SizedBox(height: 10),
+                      Flexible(child: ListView.builder(shrinkWrap: true, itemCount: list.length, itemBuilder: (_, i) {
+                        var it = list[i];
+                        return Container(margin: const EdgeInsets.only(bottom: 6), decoration: BoxDecoration(border: Border.all(color: Colors.grey.shade400)), child: ListTile(
+                          title: Text(it.number, style: const TextStyle(fontWeight: FontWeight.bold)),
+                          subtitle: Text('${it.name} - الكمية ${it.stock}'),
+                          onTap: () { setD(() => alts.add(it)); Navigator.pop(context2); },
+                        ));
+                      })),
+                    ])),
+                    actions: [TextButton(onPressed: () => Navigator.pop(context2), child: const Text('إلغاء'))],
+                  );
+                }));
+          }
+          return AlertDialog(
+            title: Text(e == null ? 'صنف جديد' : 'تعديل صنف'),
+            content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              TextField(controller: number, decoration: const InputDecoration(labelText: 'رقم الصنف')),
+              TextField(controller: name, decoration: const InputDecoration(labelText: 'اسم الصنف بالعربي')),
+              TextField(controller: nameEn, decoration: const InputDecoration(labelText: 'اسم الصنف بالإنجليزي')),
+              TextField(controller: buy, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'سعر الشراء'), onChanged: (_) => fromProfit()),
+              TextField(controller: sell, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'سعر البيع'), onChanged: (_) => fromSell()),
+              TextField(controller: profit, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'نسبة الربح % على الشراء'), onChanged: (_) => fromProfit()),
+              const SizedBox(height: 14),
+              const Text('البدائل', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+              const SizedBox(height: 6),
+              Container(color: kGreen, padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10), child: const Row(children: [
+                SizedBox(width: 28, child: Text('م', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
+                Expanded(child: Text('رقم الصنف', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
+                Expanded(child: Text('اسم الصنف', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
+                SizedBox(width: 40),
+              ])),
+              for (var i = 0; i < alts.length; i++)
+                Container(padding: const EdgeInsets.symmetric(horizontal: 10), decoration: BoxDecoration(border: Border.all(color: Colors.grey.shade400)), child: Row(children: [
+                  SizedBox(width: 28, child: Text('${i + 1}')),
+                  Expanded(child: Text(alts[i].number)),
+                  Expanded(child: Text(alts[i].name)),
+                  IconButton(icon: const Icon(Icons.close, color: kRed), onPressed: () => setD(() => alts.removeAt(i))),
+                ])),
+              const SizedBox(height: 8),
+              Align(alignment: Alignment.center, child: IconButton.filled(onPressed: pickAlt, icon: const Icon(Icons.add), style: IconButton.styleFrom(backgroundColor: kGreen))),
+              TextField(controller: barcode, decoration: const InputDecoration(labelText: 'الباركود')),
+              TextField(controller: unit, decoration: const InputDecoration(labelText: 'الوحدة')),
+              TextField(controller: loc, decoration: const InputDecoration(labelText: 'الرف / الموقع')),
+              TextField(controller: stock, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'المخزون')),
               if (error.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: Text(error, style: const TextStyle(color: kRed, fontWeight: FontWeight.bold))),
             ])),
             actions: [
@@ -770,19 +845,7 @@ class _InventoryState extends State<InventoryWidget> {
                 }
                 setState(() {
                   if (e == null) {
-                    allItems.add(Item(name: name.text.trim(), nameEn: nameEn.text.trim(), number: number.text.trim(), barcode: barcode.text.trim().isEmpty ? '${6221000 + allItems.length + 1}' : barcode.text.trim(), unit: unit.text.trim(), buy: double.tryParse(buy.text) ?? 0, sell: double.tryParse(sell.text) ?? 0, stock: int.tryParse(stock.text) ?? 0, location: loc.text.trim(), altNumbers: alt.text.trim(), altBarcodes: altBar.text.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList()));
-                  } else {
-                    e.name = name.text.trim(); e.nameEn = nameEn.text.trim(); e.number = number.text.trim(); e.barcode = barcode.text.trim(); e.unit = unit.text.trim(); e.location = loc.text.trim(); e.altNumbers = alt.text.trim();
-                                         e.altBarcodes = altBar.text.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();                  e.altBarcodes = altBar.text.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
-                    e.buy = double.tryParse(buy.text) ?? 0; e.sell = double.tryParse(sell.text) ?? 0; e.stock = int.tryParse(stock.text) ?? 0;
-                  }
-                });
-                saveData(); Navigator.pop(context);
-              }, child: const Text('حفظ')),
-            ],
-          );
-        }));
-  }
+                    allItems.add(Item(name: name.text.trim(), nameEn: nameEn.text.trim(), number: number.text.trim(), barcode: barcode.text.trim().isEmpty ? '${6221000 + allItems.length + 1}' : barcode.text.trim(), unit: unit.text.trim(), buy
 }
 class BulkAddWidget extends StatefulWidget {
   const BulkAddWidget({super.key});
