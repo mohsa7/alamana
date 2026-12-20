@@ -845,7 +845,24 @@ class _InventoryState extends State<InventoryWidget> {
                 }
                 setState(() {
                   if (e == null) {
-                    allItems.add(Item(name: name.text.trim(), nameEn: nameEn.text.trim(), number: number.text.trim(), barcode: barcode.text.trim().isEmpty ? '${6221000 + allItems.length + 1}' : barcode.text.trim(), unit: unit.text.trim(), buy
+                    allItems.add(Item(name: name.text.trim(), nameEn: nameEn.text.trim(), number: number.text.trim(), barcode: barcode.text.trim().isEmpty ? '${6221000 + allItems.length + 1}' : barcode.text.trim(), unit: unit.text.trim(), buy: double.tryParse(buy.text) ?? 0, sell: double.tryParse(sell.text) ?? 0));
+} else {
+e.name = name.text.trim();
+e.nameEn = nameEn.text.trim();
+e.number = number.text.trim();
+e.barcode = barcode.text.trim();
+e.unit = unit.text.trim();
+e.buy = double.tryParse(buy.text) ?? 0;
+e.sell = double.tryParse(sell.text) ?? 0;
+}
+});
+ saveAll();
+if (mounted) setState(() {});
+if (context.mounted) Navigator.pop(context);
+}, child: const Text('حفظ')),
+])),
+);
+});
 }
 class BulkAddWidget extends StatefulWidget {
   const BulkAddWidget({super.key});
@@ -1132,7 +1149,7 @@ class _SettingsState extends State<SettingsWidget> {
         }, child: const Text('حفظ الإعدادات', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
       ]));
 }
- }                                     
+                                      
 class PartiesWidget extends StatefulWidget {
   final bool isCustomer;
   const PartiesWidget({super.key, required this.isCustomer});
