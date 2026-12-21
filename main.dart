@@ -1872,13 +1872,7 @@ class _SettingsPageState extends State<SettingsPage> {
 }
 
 // ==================== الشاشات المؤقتة (Placeholders) ====================
-class PosPage extends StatelessWidget {
-  const PosPage({super.key});
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('نقطة البيع (POS)')),
-        body: const Center(child: Text('قيد الإنشاء - المرحلة القادمة')),
-      );
+);
 }
   const PosPage({super.key});
   @override
