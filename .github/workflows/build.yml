@@ -41,21 +41,6 @@ jobs:
             https://github.com/google/fonts/raw/main/ofl/zain/Zain-Regular.ttf
           test -s alamana_app/assets/fonts/Zain-Regular.ttf
 
-      - name: Register Zain font in pubspec.yaml
-        run: |
-          python3 - << 'PY'
-          import yaml, pathlib
-          p = pathlib.Path("alamana_app/pubspec.yaml")
-          data = yaml.safe_load(p.read_text())
-          data.setdefault("flutter", {})
-          data["flutter"]["fonts"] = [
-              {"family": "Zain",
-               "fonts": [{"asset": "assets/fonts/Zain-Regular.ttf"}]}
-          ]
-          data["flutter"]["assets"] = ["assets/fonts/"]
-          p.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False))
-          PY
-
       - name: Add dependencies
         working-directory: alamana_app
         run: |
@@ -63,12 +48,63 @@ jobs:
             shared_preferences printing pdf share_plus url_launcher \
             file_picker excel read_pdf_text barcode_widget
 
+      - name: Register Zain font in pubspec.yaml
+        run: |
+          python3 - << 'PY'
+          import yaml, pathlib
+          p = pathlib.Path("alamana_app/pubspec.yaml")
+          data = yaml.safe_load(p.read_text())
+          data.setdefault("flutter", {})
+          fonts = data["flutter"].get("fonts", [])
+          fonts = [f for f in fonts if f.get("family") != "Zain"]
+          fonts.append({
+              "family": "Zain",
+              "fonts": [{"asset": "assets/fonts/Zain-Regular.ttf"}],
+          })
+          data["flutter"]["fonts"] = fonts
+          assets = data["flutter"].get("assets", [])
+          if "assets/fonts/" not in assets:
+              assets.append("assets/fonts/")
+          data["flutter"]["assets"] = assets
+          p.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False))
+          PY
+
       - name: Add INTERNET permission
         run: |
           MANIFEST=alamana_app/android/app/src/main/AndroidManifest.xml
           if ! grep -q 'android.permission.INTERNET' "$MANIFEST"; then
             sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' "$MANIFEST"
           fi
+
+      - name: Add R8 keep rule for JP2Decoder
+        run: |
+          mkdir -p alamana_app/android/app
+          cat >> alamana_app/android/app/proguard-rules.pro << 'EOF'
+
+          # إصلاح خطأ R8: JP2Decoder مفقود من pdfbox-android
+          -dontwarn com.gemalto.jp2.JP2Decoder
+          EOF
+
+      - name: Ensure proguardFiles in build.gradle.kts
+        run: |
+          python3 - << 'PY'
+          import pathlib, re
+          p = pathlib.Path("alamana_app/android/app/build.gradle.kts")
+          s = p.read_text()
+          if "proguard-rules.pro" not in s:
+              s = re.sub(
+                  r'(signingConfig\s*=\s*signingConfigs\.getByName\("debug"\))',
+                  r'\1\n            proguardFiles(\n'
+                  r'                getDefaultProguardFile("proguard-android-optimize.txt"),\n'
+                  r'                "proguard-rules.pro"\n'
+                  r'            )',
+                  s, count=1
+              )
+              p.write_text(s)
+              print("Added proguardFiles to build.gradle.kts")
+          else:
+              print("proguardFiles already present")
+          PY
 
       - name: Build release APK
         working-directory: alamana_app
