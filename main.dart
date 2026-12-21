@@ -1583,9 +1583,7 @@ class _InvoiceEditorPageState extends State<InvoiceEditorPage> {
                   const SizedBox(height: 8),
                   OutlinedButton.icon(
                     icon: const Icon(Icons.calendar_today),
-                    label: Text('${_date.year}-${_date.month.toString().padLeft(
-                     // ==================== شاشة الأصناف ====================
-class ItemsPage extends StatefulWidget {
+       
   const ItemsPage({super.key});
 
   @override
