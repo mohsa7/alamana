@@ -91,7 +91,7 @@ jobs:
         working-directory: alamana_app
         run: |
           set -euo pipefail
-          flutter pub add shared_preferences printing pdf share_plus file_picker excel path_provider
+                    flutter pub add shared_preferences:^2.3.2 printing:^5.13.2 pdf:^3.11.1 share_plus:^10.0.2 file_picker:^8.1.2 excel:^4.0.6 path_provider:^2.1.4
           flutter pub get
 
       - name: Configure release build.gradle.kts / build.gradle
