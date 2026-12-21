@@ -46,7 +46,8 @@ jobs:
         run: |
           flutter pub add \
             shared_preferences printing pdf share_plus url_launcher \
-            file_picker excel read_pdf_text barcode_widget
+            file_picker excel read_pdf_text barcode_widget \
+            mobile_scanner
 
       - name: Register Zain font in pubspec.yaml
         run: |
@@ -74,6 +75,13 @@ jobs:
           MANIFEST=alamana_app/android/app/src/main/AndroidManifest.xml
           if ! grep -q 'android.permission.INTERNET' "$MANIFEST"; then
             sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' "$MANIFEST"
+          fi
+
+      - name: Add CAMERA permission
+        run: |
+          MANIFEST=alamana_app/android/app/src/main/AndroidManifest.xml
+          if ! grep -q 'android.permission.CAMERA' "$MANIFEST"; then
+            sed -i 's|<uses-permission android:name="android.permission.INTERNET"/>|<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.CAMERA"/>|' "$MANIFEST"
           fi
 
       - name: Add R8 keep rule for JP2Decoder
@@ -116,16 +124,3 @@ jobs:
           name: app-release
           path: alamana_app/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
-      - name: Add dependencies
-        working-directory: alamana_app
-        run: |
-          flutter pub add \
-            shared_preferences printing pdf share_plus url_launcher \
-            file_picker excel read_pdf_text barcode_widget \
-            mobile_scanner
-                - name: Add CAMERA permission
-        run: |
-          MANIFEST=alamana_app/android/app/src/main/AndroidManifest.xml
-          if ! grep -q 'android.permission.CAMERA' "$MANIFEST"; then
-            sed -i 's|<uses-permission android:name="android.permission.INTERNET"/>|<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.CAMERA"/>|' "$MANIFEST"
-          fi
