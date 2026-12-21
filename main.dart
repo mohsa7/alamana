@@ -154,6 +154,14 @@ String norm(String s) {
 
 String normNum(String s) => norm(s).replaceAll(RegExp(r'[^a-z0-9]'), '');
 bool matchQ(String text, String q) =>
+  Item? findItemByBarcode(String barcode) {
+  final code = barcode.trim();
+  if (code.isEmpty) return null;
+  for (final it in allItems) {
+    if (it.barcode.trim() == code) return it;
+  }
+  return null;
+}
     norm(text).contains(norm(q)) || (normNum(q).isNotEmpty && normNum(text).contains(normNum(q)));
 
 // ==================== النماذج ====================
@@ -820,7 +828,10 @@ class MainDrawer extends StatelessWidget {
                 style: TextStyle(
                     color: kGreen, fontWeight: FontWeight.bold, fontSize: 13)),
           ),
-          _drawerItem(context, Icons.point_of_sale, 'نقطة البيع (POS)',
+                    _drawerItem(context, Icons.point_of_sale, 'نقطة البيع (POS)',
+              () => const PosPage()),
+          _drawerItem(context, Icons.history, 'سجل الورديات',
+              () => const PosSessionsListPage()),
                                _drawerItem(context, Icons.history, 'سجل الورديات',
               () => const PosSessionsListPage()), 
               () => const PosPage()),
@@ -1862,6 +1873,20 @@ class _SettingsPageState extends State<SettingsPage> {
 
 // ==================== الشاشات المؤقتة (Placeholders) ====================
 class PosPage extends StatelessWidget {
+  const PosPage({super.key});
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('نقطة البيع (POS)')),
+        body: const Center(child: Text('قيد الإنشاء - المرحلة القادمة')),
+      );
+}
+  const PosPage({super.key});
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('نقطة البيع (POS)')),
+        body: const Center(child: Text('قيد الإنشاء - المرحلة القادمة')),
+      );
+}
   const PosPage({super.key});
   @override
   Widget build(BuildContext context) => Scaffold(
