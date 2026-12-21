@@ -1,23 +1,58 @@
-
 name: Build APK
 on: [push, workflow_dispatch]
+
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
         with:
           channel: stable
-      - run: flutter create alamana_app
-      - run: sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/><application|' alamana_app/android/app/src/main/AndroidManifest.xml
-      - run: cp ./main.dart alamana_app/lib/main.dart
-      - run: mkdir -p alamana_app/assets/fonts && curl -L -o alamana_app/assets/fonts/Zain-Regular.ttf https://github.com/google/fonts/raw/main/ofl/zain/Zain-Regular.ttf
-      - run: sed -i '/^flutter:/a\  assets:\n    - assets/fonts/' alamana_app/pubspec.yaml
-      - run: cd alamana_app && flutter pub add shared_preferences printing pdf share_plus url_launcher file_picker excel read_pdf_text barcode_widget
-      - run: sed -i 's/signingConfig = signingConfigs.getByName("debug")/signingConfig = signingConfigs.getByName("debug")\n            isMinifyEnabled = false\n            isShrinkResources = false/' alamana_app/android/app/build.gradle.kts
-      - run: cd alamana_app && flutter build apk --release --no-shrink
-      - uses: actions/upload-artifact@v4
+
+      - name: Flutter pub get
+        working-directory: alamana_app
+        run: flutter pub get
+
+      - name: Ensure INTERNET permission in AndroidManifest.xml
+        run: |
+          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/><application|' \
+          alamana_app/android/app/src/main/AndroidManifest.xml
+
+      - name: Download font
+        run: |
+          mkdir -p alamana_app/assets/fonts
+          curl -L -o alamana_app/assets/fonts/Zain-Regular.ttf \
+          https://github.com/google/fonts/raw/main/ofl/zain/Zain-Regular.ttf
+
+      - name: Ensure font asset in pubspec.yaml
+        run: |
+          if ! grep -q "assets/fonts" alamana_app/pubspec.yaml; then
+            sed -i '/^flutter:/a\  assets:\n    - assets/fonts/' alamana_app/pubspec.yaml
+          fi
+
+      - name: Add required packages
+        working-directory: alamana_app
+        run: |
+          flutter pub add shared_preferences printing pdf share_plus url_launcher file_picker excel read_pdf_text barcode_widget
+
+      - name: Disable minify/shrink for debug signing in build.gradle.kts
+        run: |
+          sed -i 's|signingConfig = signingConfigs.getByName("debug")|signingConfig = signingConfigs.getByName("debug")\
+\n            isMinifyEnabled = false\
+\n            isShrinkResources = false|' \
+          alamana_app/android/app/build.gradle.kts
+
+      - name: Build release APK
+        working-directory: alamana_app
+        run: flutter build apk --release --no-shrink
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
         with:
           name: app-release
           path: alamana_app/build/app/outputs/flutter-apk/app-release.apk
