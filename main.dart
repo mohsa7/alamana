@@ -1,16 +1,126 @@
-import 'dart:convert';import 'dart:io';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'dart:typed_data';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
-Future<pw.Font> loadArabicFont() async { final d = await rootBundle.load('assets/fonts/Zain-Regular.ttf'); return pw.Font.ttf(d); }
-const _c128 = '212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 211214 211232 2331112';
-List<int> code128Widths(String data) { var codes = <int>[104]; var sum = 104; for (int i = 0; i < data.length; i++) { int c = data.codeUnitAt(i) - 32; if (c < 0 || c > 94) c = 0; codes.add(c); sum += c * (i + 1); } codes.add(sum % 103); codes.add(106); var pats = _c128.split(' '); return [for (var c in codes) ...pats[c].split('').map(int.parse)]; }
-Widget barcode128(String data, {double height = 46, double unit = 1.6}) { var w = code128Widths(data); return Column(mainAxisSize: MainAxisSize.min, children: [SizedBox(height: height, child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [for (int i = 0; i < w.length; i++) Container(width: w[i] * unit, color: i.isEven ? Colors.black : Colors.white)])), Text(data, style: const TextStyle(letterSpacing: 2, fontSize: 12))]); }
+
+Future<pw.Font> loadArabicFont() async {
+  final d = await rootBundle.load('assets/fonts/Zain-Regular.ttf');
+  return pw.Font.ttf(d);
+}
+
+const _c128 =
+    '212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 211214 211232 2331112';
+
+List<int> code128Widths(String data) {
+  var codes = <int>[104];
+  var sum = 104;
+  for (int i = 0; i < data.length; i++) {
+    int c = data.codeUnitAt(i) - 32;
+    if (c < 0 || c > 94) c = 0;
+    codes.add(c);
+    sum += c * (i + 1);
+  }
+  codes.add(sum % 103);
+  codes.add(106);
+  var pats = _c128.split(' ');
+  return [for (var c in codes) ...pats[c].split('').map(int.parse)];
+}
+
+Widget barcode128(String data, {double height = 46, double unit = 1.6}) {
+  var w = code128Widths(data);
+  return Column(mainAxisSize: MainAxisSize.min, children: [
+    SizedBox(
+      height: height,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (int i = 0; i < w.length; i++)
+            Container(width: w[i] * unit, color: i.isEven ? Colors.black : Colors.white),
+        ],
+      ),
+    ),
+    Text(data, style: const TextStyle(letterSpacing: 2, fontSize: 12)),
+  ]);
+}
+
+List<int> _tlvField(int tag, String value) {
+  var bytes = utf8.encode(value);
+  if (bytes.length > 255) {
+    final runes = value.runes.toList();
+    while (runes.isNotEmpty && utf8.encode(String.fromCharCodes(runes)).length > 255) {
+      runes.removeLast();
+    }
+    bytes = utf8.encode(String.fromCharCodes(runes));
+  }
+  return [tag, bytes.length, ...bytes];
+}
+
+String _zatcaUtcTimestamp(DateTime dt) {
+  final u = dt.toUtc();
+  String p2(int n) => n.toString().padLeft(2, '0');
+  return '${u.year.toString().padLeft(4, '0')}-${p2(u.month)}-${p2(u.day)}T${p2(u.hour)}:${p2(u.minute)}:${p2(u.second)}Z';
+}
+
+bool _isValidSaudiVat(String vat) => RegExp(r'^3\d{13}3$').hasMatch(vat.trim());
+
+String zatcaValidationMessage(InvoiceData e) {
+  final seller = (e.sellerName.isNotEmpty ? e.sellerName : companyName).trim();
+  final vatNo = (e.sellerTax.isNotEmpty ? e.sellerTax : companyTax).trim();
+  if (seller.isEmpty) return 'تنبيه: اسم المنشأة فارغ في الإعدادات.';
+  if (vatNo.isEmpty) return 'تنبيه: الرقم الضريبي غير مضبوط في الإعدادات.';
+  if (!_isValidSaudiVat(vatNo)) return 'تنبيه: الرقم الضريبي السعودي يجب أن يكون 15 خانة ويبدأ وينتهي بـ 3.';
+  return '';
+}
+
+String zatcaQrData(InvoiceData e) {
+  final seller = (e.sellerName.isNotEmpty ? e.sellerName : companyName).trim();
+  final vatNo = (e.sellerTax.isNotEmpty ? e.sellerTax : companyTax).trim();
+  final bytes = <int>[
+    ..._tlvField(1, seller),
+    ..._tlvField(2, vatNo),
+    ..._tlvField(3, _zatcaUtcTimestamp(e.date)),
+    ..._tlvField(4, e.total.toStringAsFixed(2)),
+    ..._tlvField(5, e.tax.toStringAsFixed(2)),
+  ];
+  return base64Encode(bytes);
+}
+
+Future<Uint8List> _rasterToPng(PdfRaster raster) async {
+  try {
+    final dynamic r = raster;
+    final res = await r.toPng();
+    if (res is Uint8List) return res;
+  } catch (_) {}
+  final dynamic r = raster;
+  final res = await r.asPng();
+  return res as Uint8List;
+}
+
+Future<Uint8List> _renderQrPng(String payload) async {
+  final doc = pw.Document();
+  doc.addPage(pw.Page(
+    pageFormat: const PdfPageFormat(220, 220),
+    margin: pw.EdgeInsets.zero,
+    build: (_) => pw.Center(
+      child: pw.BarcodeWidget(
+        data: payload,
+        barcode: pw.Barcode.qrCode(),
+        width: 200,
+        height: 200,
+      ),
+    ),
+  ));
+  final bytes = await doc.save();
+  final raster = await Printing.raster(bytes, pages: [0], dpi: 140).first;
+  return _rasterToPng(raster);
+}
+
 void main() => runApp(const MaterialApp(home: AlAmanaApp(), debugShowCheckedModeBanner: false));
+
 const Color kGreen = Color(0xFF1B5E20);
 const Color kGreenLight = Color(0xFFE8F5E9);
 const Color kBg = Color(0xFFF4F6F4);
@@ -19,112 +129,439 @@ const Color kBlue = Color(0xFF1565C0);
 const Color kPurple = Color(0xFF6A1B9A);
 const Color kRed = Color(0xFFC62828);
 const Color kTeal = Color(0xFF00695C);
+
 double taxRate = 15;
+double zakatRate = 2.5;
 String companyName = 'محل الأمانة';
 String companyPhone = '';
 String companyAddress = '';
 String companyTax = '';
 String userName = 'محمد ربيع';
+
+int _idCounter = 100;
+String _genId(String prefix) => '${prefix}_${DateTime.now().microsecondsSinceEpoch}_${_idCounter++}';
+
 String fmt(double v) => '${v.toStringAsFixed(2)} ر.س';
 String fmt0(double v) => '${v.toStringAsFixed(0)} ر.س';
 
 String norm(String s) {
   var r = s.toLowerCase().trim();
-  for (var c in ['ً', 'ٌ', 'ٍ', 'َ', 'ُ', 'ِ', 'ّ', 'ْ', 'ٰ', 'ـ']) { r = r.replaceAll(c, ''); }
+  for (var c in ['ً', 'ٌ', 'ٍ', 'َ', 'ُ', 'ِ', 'ّ', 'ْ', 'ٰ', 'ـ']) {
+    r = r.replaceAll(c, '');
+  }
   r = r.replaceAll('أ', 'ا').replaceAll('إ', 'ا').replaceAll('آ', 'ا').replaceAll('ٱ', 'ا');
   r = r.replaceAll('ة', 'ه').replaceAll('ى', 'ي').replaceAll('ئ', 'ي').replaceAll('ؤ', 'و');
   r = r.replaceAll(RegExp(r'\s+'), ' ');
   return r;
 }
+
 String normNum(String s) => norm(s).replaceAll(RegExp(r'[^a-z0-9]'), '');
-bool matchQ(String text, String q) => norm(text).contains(norm(q)) || (normNum(q).isNotEmpty && normNum(text).contains(normNum(q)));
+bool matchQ(String text, String q) =>
+    norm(text).contains(norm(q)) || (normNum(q).isNotEmpty && normNum(text).contains(normNum(q)));
 
 class Item {
-  String name, nameEn, number, 
-  
-  barcode, unit, location, altNumbers;
-  List<String> altBarcodes;
+  String id;
+  String name, nameEn, number, barcode, unit, location, altNumbers;
+  List<String> altIds;
   double buy, sell, avgCost, lastBuy, lastSell;
   int stock;
   String lastSupplier, lastPurchaseDate, lastSaleDate;
-  Item({required this.name, this.nameEn = '', required this.number, required this.barcode, required this.unit, required this.buy, required this.sell, required this.stock, required this.location, this.altNumbers = '', List<String>? altBarcodes, double? avgCost, double? lastBuy, double? lastSell, this.lastSupplier = '', this.lastPurchaseDate = '', this.lastSaleDate = ''})
-      :altBarcodes = altBarcodes ?? [],  avgCost = avgCost ?? buy, lastBuy = lastBuy ?? buy, lastSell = lastSell ?? sell;
-  double get profitPercent => avgCost == 0 ? 0 : (sell - avgCost) / avgCost * 100;
-  bool matches(String q) => matchQ(name, q) || matchQ(nameEn, q) || matchQ(number, q) || matchQ(barcode, q) || matchQ(altNumbers, q) || matchQ(location, q);
+
+  Item({
+    String? id,
+    required this.name,
+    this.nameEn = '',
+    required this.number,
+    required this.barcode,
+    required this.unit,
+    required this.buy,
+    required this.sell,
+    required this.stock,
+    required this.location,
+    this.altNumbers = '',
+    List<String>? altIds,
+    double? avgCost,
+    double? lastBuy,
+    double? lastSell,
+    this.lastSupplier = '',
+    this.lastPurchaseDate = '',
+    this.lastSaleDate = '',
+  })  : id = (id == null || id.isEmpty) ? _genId('itm') : id,
+        altIds = altIds ?? [],
+        avgCost = avgCost ?? buy,
+        lastBuy = lastBuy ?? buy,
+        lastSell = lastSell ?? sell;
+
+  double get profitPercent => avgCost <= 0 ? 0 : (sell - avgCost) / avgCost * 100;
+
+  bool matches(String q) =>
+      matchQ(name, q) ||
+      matchQ(nameEn, q) ||
+      matchQ(number, q) ||
+      matchQ(barcode, q) ||
+      matchQ(altNumbers, q) ||
+      matchQ(location, q);
 }
+
 List<Item> allItems = [
-  Item(name: 'تيل فرامل أمامي', nameEn: 'Front Brake Pad', number: '04465-02210', barcode: '6221001', unit: 'حبة', buy: 100, sell: 150, stock: 20, location: 'رف A1'),
-  Item(name: 'فلتر زيت', nameEn: 'Oil Filter', number: '90915-20004', barcode: '6221002', unit: 'حبة', buy: 25, sell: 45, stock: 50, location: 'رف A2'),
-  Item(name: 'سير كاتينة', nameEn: 'Timing Belt', number: '13568-09070', barcode: '6221003', unit: 'حبة', buy: 180, sell: 280, stock: 10, location: 'رف B1'),
-  Item(name: 'بوجيهات', nameEn: 'Spark Plugs', number: '90919-01210', barcode: '6221004', unit: 'طقم', buy: 15, sell: 30, stock: 100, location: 'رف B2'),
-  Item(name: 'مساعد أمامي', nameEn: 'Front Shock Absorber', number: '48510-0K010', barcode: '6221005', unit: 'حبة', buy: 300, sell: 450, stock: 8, location: 'رف C1'),
+  Item(id: 'itm_1', name: 'تيل فرامل أمامي', nameEn: 'Front Brake Pad', number: '04465-02210', barcode: '6221001', unit: 'حبة', buy: 100, sell: 150, stock: 20, location: 'رف A1'),
+  Item(id: 'itm_2', name: 'فلتر زيت', nameEn: 'Oil Filter', number: '90915-20004', barcode: '6221002', unit: 'حبة', buy: 25, sell: 45, stock: 50, location: 'رف A2'),
+  Item(id: 'itm_3', name: 'سير كاتينة', nameEn: 'Timing Belt', number: '13568-09070', barcode: '6221003', unit: 'حبة', buy: 180, sell: 280, stock: 10, location: 'رف B1'),
+  Item(id: 'itm_4', name: 'بوجيهات', nameEn: 'Spark Plugs', number: '90919-01210', barcode: '6221004', unit: 'طقم', buy: 15, sell: 30, stock: 100, location: 'رف B2'),
+  Item(id: 'itm_5', name: 'مساعد أمامي', nameEn: 'Front Shock Absorber', number: '48510-0K010', barcode: '6221005', unit: 'حبة', buy: 300, sell: 450, stock: 8, location: 'رف C1'),
 ];
-bool _isAlt(Item a, Item b) => a.altBarcodes.any((x) => normNum(x) == normNum(b.barcode) || normNum(x) == normNum(b.number));
-List<Item> alternativesOf(Item e) => allItems.where((i) => i.barcode != e.barcode && (_isAlt(e, i) || _isAlt(i, e))).toList();
-String altText(Item e) { var a = alternativesOf(e); return a.isEmpty ? '' : '\nبدائل: ' + a.map((x) => '${x.name} (${x.stock})').join('، '); }
- class Party {
-   String name, phone, taxNumber;
+
+bool _isAlt(Item a, Item b) =>
+    a.altIds.any((x) => x == b.id || normNum(x) == normNum(b.barcode) || normNum(x) == normNum(b.number));
+
+List<Item> alternativesOf(Item e) =>
+    allItems.where((i) => i.id != e.id && (_isAlt(e, i) || _isAlt(i, e))).toList();
+
+String altText(Item e) {
+  var a = alternativesOf(e);
+  return a.isEmpty ? '' : '\nبدائل: ${a.map((x) => '${x.name} (${x.stock})').join('، ')}';
+}
+
+class Party {
+  String name, phone, taxNumber;
   Party(this.name, this.phone, this.taxNumber);
 }
-List<Party> customers = [Party('عميل نقدي', '', ''), Party('أحمد علي - ورشة الأمل', '0550001111', '300111222300001'), Party('شركة النقل السريع', '0560002222', '300555666700002')];
-List<Party> suppliers = [Party('شركة النور لقطع الغيار', '0555123456', '300123456700003'), Party('مؤسسة الأمانة', '0501234567', '300987654300001')];
+
+List<Party> customers = [
+  Party('عميل نقدي', '', ''),
+  Party('أحمد علي - ورشة الأمل', '0550001111', '300111222300001'),
+  Party('شركة النقل السريع', '0560002222', '300555666700002'),
+];
+
+List<Party> suppliers = [
+  Party('شركة النور لقطع الغيار', '0555123456', '300123456700003'),
+  Party('مؤسسة الأمانة', '0501234567', '300987654300001'),
+];
 
 class InvRow {
   Item? item;
   double qty, price, discPercent, discAmount, deductions;
   String note, displayName;
-  InvRow({this.item, this.qty = 1, this.price = 0, this.discPercent = 0, this.discAmount = 0, this.deductions = 0, this.note = '', this.displayName = ''});
+  InvRow({
+    this.item,
+    this.qty = 1,
+    this.price = 0,
+    this.discPercent = 0,
+    this.discAmount = 0,
+    this.deductions = 0,
+    this.note = '',
+    this.displayName = '',
+  });
   String get name => displayName.isNotEmpty ? displayName : (item?.name ?? '');
-  double get gross => price * qty;
-  double get disc => gross * discPercent / 100 + discAmount + deductions;
+  double get _safeQty => qty < 0 ? 0 : qty;
+  double get _safePrice => price < 0 ? 0 : price;
+  double get gross => _safePrice * _safeQty;
+  double get disc {
+    final raw = gross * (discPercent < 0 ? 0 : discPercent.clamp(0, 100)) / 100 +
+        (discAmount < 0 ? 0 : discAmount) +
+        (deductions < 0 ? 0 : deductions);
+    return raw > gross ? gross : (raw < 0 ? 0 : raw);
+  }
   double get net => (gross - disc) < 0 ? 0 : gross - disc;
   double get tax => net * taxRate / 100;
   double get total => net + tax;
+
+  InvRow copy() => InvRow(
+        item: item,
+        qty: qty,
+        price: price,
+        discPercent: discPercent,
+        discAmount: discAmount,
+        deductions: deductions,
+        note: note,
+        displayName: displayName,
+      );
 }
 
 class InvoiceData {
-  String no, type, branch, party, payment, phone;
+  String no, type, branch, party, payment, phone, sellerName, sellerTax, buyerTax;
   List<InvRow> rows;
   DateTime date;
-  double extraDisc, ;discAfterTax,paidAmount,sellerTax,buyerTax;
+  double extraDisc, extraDiscValue, extraDiscPercent, discAfterTax, paidAmount;
   bool received;
-  InvoiceData({required this.no, required this.type, required this.rows, required this.date, required this.branch, this.party = '', this.payment = 'نقدي', this.phone = '', this.extraDisc = 0, this.discAfterTax = 0, this.received = false,this.sellerTax='',this.buyerTax='',this.paidAmount=0});
-  double get subTotal => rows.fold(0.0, (s, r) => s + r.net) - extraDisc;
-  double get tax => (subTotal < 0 ? 0 : subTotal) * taxRate / 100;
-  double get totalBefore => (subTotal < 0 ? 0 : subTotal) + tax;
+  InvoiceData({
+    required this.no,
+    required this.type,
+    required this.rows,
+    required this.date,
+    required this.branch,
+    this.party = '',
+    this.payment = 'نقدي',
+    this.phone = '',
+    this.extraDisc = 0,
+    this.extraDiscValue = 0,
+    this.extraDiscPercent = 0,
+    this.discAfterTax = 0,
+    this.received = false,
+    this.sellerName = '',
+    this.sellerTax = '',
+    this.buyerTax = '',
+    this.paidAmount = 0,
+  });
+  double get rowsNet => rows.fold(0.0, (s, r) => s + r.net);
+  double get effectiveExtraDisc {
+    if (extraDisc > 0 && extraDiscValue == 0 && extraDiscPercent == 0) {
+      return extraDisc > rowsNet ? rowsNet : extraDisc;
+    }
+    final v = extraDiscValue < 0 ? 0 : extraDiscValue;
+    final p = extraDiscPercent < 0 ? 0 : extraDiscPercent.clamp(0, 100);
+    final d = v + rowsNet * p / 100;
+    return d > rowsNet ? rowsNet : d;
+  }
+  double get subTotal => (rowsNet - effectiveExtraDisc) < 0 ? 0 : rowsNet - effectiveExtraDisc;
+  double get tax => subTotal * taxRate / 100;
+  double get totalBefore => subTotal + tax;
   double get total => (totalBefore - discAfterTax) < 0 ? 0 : totalBefore - discAfterTax;
-  double get remaining => (total - paidAmount) < 0 ? 0 : total - paidAmount;
-  double get qtyTotal => rows.fold(0.0, (s, r) => s + r.qty);
-  double get profit => rows.fold(0.0, (s, r) => r.item == null ? s : s + (r.net - r.item!.buy * r.qty));
+  double get remaining => total - paidAmount;
+  double get qtyTotal => rows.fold(0.0, (s, r) => s + r._safeQty);
+  double get profit {
+    if (type != 'فاتورة مبيعات' && type != 'مردود مبيعات') return 0;
+    final grossProfit = rows.fold(
+      0.0,
+      (s, r) => r.item == null ? s : s + (r.net - r.item!.avgCost * r._safeQty),
+    );
+    final netProfit = grossProfit - effectiveExtraDisc;
+    return type == 'مردود مبيعات' ? -netProfit : netProfit;
+  }
 }
+
 List<InvoiceData> savedInvoices = [];
+
+void applyInvoiceStock(InvoiceData inv, {bool reverse = false}) {
+  final sign = reverse ? -1 : 1;
+  final ratio = inv.rowsNet > 0 ? (inv.subTotal / inv.rowsNet) : 1.0;
+  for (var r in inv.rows) {
+    final it = r.item;
+    if (it == null) continue;
+    final q = r._safeQty;
+    final delta = q.toInt() * sign;
+    if (inv.type == 'فاتورة مبيعات') {
+      it.stock -= delta;
+      if (!reverse) {
+        it.lastSell = r._safePrice;
+        it.lastSaleDate = inv.date.toIso8601String();
+      }
+    } else if (inv.type == 'فاتورة مشتريات') {
+      if (!reverse) {
+        final prevStock = it.stock;
+        final addQty = q.toInt();
+        final newStock = prevStock + addQty;
+        final rowNetAfterExtra = r.net * ratio;
+        if (newStock > 0 && addQty > 0) {
+          final baseStock = prevStock < 0 ? 0 : prevStock;
+          it.avgCost = ((baseStock * it.avgCost) + rowNetAfterExtra) / (baseStock + addQty);
+        }
+        it.lastBuy = r._safePrice;
+        it.lastSupplier = inv.party;
+        it.lastPurchaseDate = inv.date.toIso8601String();
+      }
+      it.stock += delta;
+    } else if (inv.type == 'مردود مبيعات') {
+      it.stock += delta;
+    } else if (inv.type == 'مردود مشتريات') {
+      it.stock -= delta;
+    }
+  }
+}
 
 class Account {
   String code, name;
   Account(this.code, this.name);
 }
+
+const String kVatPaidAccountCode = '15';
+const String kVatCollectedAccountCode = '22';
+const String kZakatProvisionAccountCode = '23';
+const String kZakatExpenseAccountCode = '54';
+
 List<Account> accounts = [
-  Account('1', 'الأصول'), Account('11', 'الصندوق'), Account('12', 'البنك'), Account('13', 'المخزون'), Account('14', 'العملاء'),
-  Account('2', 'الخصوم'), Account('21', 'الموردين'), Account('3', 'رأس المال'),
-  Account('4', 'الإيرادات'), Account('41', 'المبيعات'), Account('42', 'مردودات المبيعات'),
-  Account('5', 'المصروفات'), Account('51', 'مصروفات تشغيل'), Account('52', 'رواتب'), Account('53', 'إيجار'),
+  Account('1', 'الأصول'),
+  Account('11', 'الصندوق'),
+  Account('12', 'البنك'),
+  Account('13', 'المخزون'),
+  Account('14', 'العملاء'),
+  Account(kVatPaidAccountCode, 'الضريبة المدفوعة'),
+  Account('2', 'الخصوم'),
+  Account('21', 'الموردين'),
+  Account(kVatCollectedAccountCode, 'الضريبة المحصلة'),
+  Account(kZakatProvisionAccountCode, 'مخصص الزكاة'),
+  Account('3', 'رأس المال'),
+  Account('4', 'الإيرادات'),
+  Account('41', 'المبيعات'),
+  Account('42', 'مردودات المبيعات'),
+  Account('5', 'المصروفات'),
+  Account('51', 'مصروفات تشغيل'),
+  Account('52', 'رواتب'),
+  Account('53', 'إيجار'),
+  Account(kZakatExpenseAccountCode, 'مصروف الزكاة'),
 ];
 
+int _compareAccountCodes(String a, String b) {
+  final pa = a.split('.').map((e) => int.tryParse(e) ?? 0).toList();
+  final pb = b.split('.').map((e) => int.tryParse(e) ?? 0).toList();
+  final len = pa.length < pb.length ? pa.length : pb.length;
+  for (int i = 0; i < len; i++) {
+    if (pa[i] != pb[i]) return pa[i].compareTo(pb[i]);
+  }
+  return a.compareTo(b);
+}
+
+void ensureTaxAccountsInTree() {
+  if (!accounts.any((a) => a.code == kVatPaidAccountCode)) {
+    accounts.add(Account(kVatPaidAccountCode, 'الضريبة المدفوعة'));
+  }
+  if (!accounts.any((a) => a.code == kVatCollectedAccountCode)) {
+    accounts.add(Account(kVatCollectedAccountCode, 'الضريبة المحصلة'));
+  }
+  if (!accounts.any((a) => a.code == kZakatProvisionAccountCode)) {
+    accounts.add(Account(kZakatProvisionAccountCode, 'مخصص الزكاة'));
+  }
+  if (!accounts.any((a) => a.code == kZakatExpenseAccountCode)) {
+    accounts.add(Account(kZakatExpenseAccountCode, 'مصروف الزكاة'));
+  }
+}
+
+String accountDisplayName(String codeOrLabel) {
+  final byCode = accounts.where((a) => a.code == codeOrLabel);
+  if (byCode.isNotEmpty) return '${byCode.first.code} - ${byCode.first.name}';
+  return codeOrLabel;
+}
+
 class Voucher {
-  String type, account, name, note;
+  String id, type, accountCode, name, note;
   double amount;
   DateTime date;
-  Voucher(this.type, this.account, this.name, this.amount, this.note, this.date);
+  bool vatIncluded;
+  Voucher({
+    String? id,
+    required this.type,
+    required this.accountCode,
+    required this.name,
+    required this.amount,
+    required this.note,
+    required this.date,
+    this.vatIncluded = true,
+  }) : id = (id == null || id.isEmpty) ? _genId('vch') : id;
 }
+
 List<Voucher> vouchers = [];
-Future<void> saveData() async {
-  final p = await SharedPreferences.getInstance();
-    await p.setString('items', jsonEncode(allItems.map((e) => {'name': e.name, 'nameEn': e.nameEn, 'number': e.number, 'barcode': e.barcode, 'unit': e.unit, 'buy': e.buy, 'sell': e.sell, 'stock': e.stock, 'location': e.location, 'altNumbers': e.altNumbers, 'altBarcodes': e.altBarcodes, 'avgCost': e.avgCost, 'lastBuy': e.lastBuy, 'lastSell': e.lastSell, 'lastSupplier': e.lastSupplier, 'lastPurchaseDate': e.lastPurchaseDate, 'lastSaleDate': e.lastSaleDate}).toList()));
-  await p.setString('customers', jsonEncode(customers.map((e) => {'name': e.name, 'phone': e.phone, 'taxNumber': e.taxNumber}).toList()));
-  await p.setString('suppliers', jsonEncode(suppliers.map((e) => {'name': e.name, 'phone': e.phone, 'taxNumber': e.taxNumber}).toList()));
-  await p.setString('accounts', jsonEncode(accounts.map((e) => {'code': e.code, 'name': e.name}).toList()));
-  await p.setString('vouchers', jsonEncode(vouchers.map((e) => {'type': e.type, 'account': e.account, 'name': e.name, 'amount': e.amount, 'note': e.note, 'date': e.date.toIso8601String()}).toList()));
-  await p.setString('invoices', jsonEncode(savedInvoices.map((e) => {'no': e.no, 'type': e.type, 'branch': e.branch, 'party': e.party, 'payment': e.payment, 'paidAmount': e.paidAmount,'sellerTax': e.sellerTax, 'buyerTax': e.buyerTax, 'phone': e.phone, 'extraDisc': e.extraDisc, 'discAfterTax': e.discAfterTax, 'received': e.received, 'date': e.date.toIso8601String(), 'rows': e.rows.map((r) => {'barcode': r.item?.barcode, 'qty': r.qty, 'price': r.price, 'discPercent': r.discPercent, 'discAmount': r.discAmount, 'deductions': r.deductions, 'note': r.note, 'displayName': r.displayName}).toList()}).toList()));
+
+Future<void> upsertVoucher(Voucher updated, {Voucher? existing}) async {
+  if (existing != null) {
+    final idx = vouchers.indexOf(existing);
+    if (idx != -1) {
+      vouchers[idx] = updated;
+    } else {
+      final byId = vouchers.indexWhere((v) => v.id == existing.id);
+      if (byId != -1) {
+        vouchers[byId] = updated;
+      } else {
+        vouchers.add(updated);
+      }
+    }
+  } else {
+    vouchers.add(updated);
+  }
+  await saveData();
+}
+
+class JournalLine {
+  String accountCode;
+  double debit, credit;
+  String memo;
+  JournalLine({required this.accountCode, this.debit = 0, this.credit = 0, this.memo = ''});
+  JournalLine copy() => JournalLine(accountCode: accountCode, debit: debit, credit: credit, memo: memo);
+}
+
+class JournalEntry {
+  String id, no, description;
+  DateTime date;
+  List<JournalLine> lines;
+  bool isZakatEntry;
+  JournalEntry({
+    String? id,
+    required this.no,
+    required this.description,
+    required this.date,
+    required this.lines,
+    this.isZakatEntry = false,
+  }) : id = (id == null || id.isEmpty) ? _genId('je') : id;
+  double get totalDebit => lines.fold(0.0, (s, l) => s + (l.debit < 0 ? 0 : l.debit));
+  double get totalCredit => lines.fold(0.0, (s, l) => s + (l.credit < 0 ? 0 : l.credit));
+  bool get isBalanced => (totalDebit - totalCredit).abs() < 0.005 && totalDebit > 0;
+}
+
+List<JournalEntry> journalEntries = [];
+
+bool _isExpenseAccountCode(String code) => code.startsWith('5');
+
+double voucherTaxAmount(Voucher v) {
+  if (v.type != 'سند صرف' || !_isExpenseAccountCode(v.accountCode) || v.accountCode == kZakatExpenseAccountCode || !v.vatIncluded || taxRate <= 0) return 0;
+  return v.amount - (v.amount / (1 + taxRate / 100));
+}
+
+double vatPaidFromInvoices() =>
+    savedInvoices.where((e) => e.type == 'فاتورة مشتريات').fold(0.0, (s, e) => s + e.tax) -
+    savedInvoices.where((e) => e.type == 'مردود مشتريات').fold(0.0, (s, e) => s + e.tax);
+
+double vatPaidFromExpenses() =>
+    vouchers.where((v) => v.type == 'سند صرف' && _isExpenseAccountCode(v.accountCode)).fold(0.0, (s, v) => s + voucherTaxAmount(v));
+
+double vatTotalPaid() => vatPaidFromInvoices() + vatPaidFromExpenses();
+
+double vatCollectedFromInvoices() =>
+    savedInvoices.where((e) => e.type == 'فاتورة مبيعات').fold(0.0, (s, e) => s + e.tax) -
+    savedInvoices.where((e) => e.type == 'مردود مبيعات').fold(0.0, (s, e) => s + e.tax);
+
+double vatNetPayable() => vatCollectedFromInvoices() - vatTotalPaid();
+
+double _journalDeltaForAccount(String code) {
+  double sum = 0;
+  for (final je in journalEntries) {
+    for (final line in je.lines) {
+      if (line.accountCode == code) {
+        sum += line.debit - line.credit;
+      }
+    }
+  }
+  return sum;
+}
+
+double accountBalance(String code) {
+  final jDelta = _journalDeltaForAccount(code);
+  switch (code) {
+    case kVatPaidAccountCode:
+      return vatTotalPaid() + jDelta;
+    case kVatCollectedAccountCode:
+      return vatCollectedFromInvoices() - jDelta;
+    case kZakatProvisionAccountCode:
+      return -jDelta;
+    case kZakatExpenseAccountCode:
+      final vZakat = vouchers.where((v) => v.type == 'سند صرف' && v.accountCode == kZakatExpenseAccountCode).fold(0.0, (s, v) => s + v.amount);
+      return vZakat + jDelta;
+    case '11':
+      final cashSales = savedInvoices
+          .where((e) => e.type == 'فاتورة مبيعات' && e.payment == 'نقدي')
+          .fold(0.0, (s, e) => s + (e.paidAmount > 0 ? e.paidAmount : e.total));
+      final cashReturns = savedInvoices
+          .where((e) => e.type == 'مردود مبيعات' && e.payment == 'نقدي')
+          .fold(0.0, (s, e) => s + e.total);
+      final cashPurchases = savedInvoices
+          .where((e) => e.type == 'فاتورة مشتريات' && e.payment == 'نقدي')
+          .fold(0.0, (s, e) => s + (e.paidAmount > 0 ? e.paidAmount : e.total));
+      final vCash = vouchers
+          .where((v) => v.accountCode == '11')
+          .fold(0.0, (s, v) => s + (v.type == 'سند قبض' ? v.amount : -v.amount));
+      return cashSales - cashReturns - cashPurchases + vCash + jDelta;
+    case '12':
+      final bankSales = savedInvoices
+          .where((e) => e.type == 'فاتورة مبيعات' && (e.payment == 'شبكة' || e.payment == 'تحويل'))
+          .fold(0.0, (s, e) => s + (e.paidAmount > 0 ? e.paidAmount :: r.deductions, 'note': r.note, 'displayName': r.displayName}).toList()}).toList()));
   await p.setString('settings', jsonEncode({'companyName': companyName, 'companyPhone': companyPhone, 'companyAddress': companyAddress, 'companyTax': companyTax, 'userName': userName, 'taxRate': taxRate}));
 }
 
