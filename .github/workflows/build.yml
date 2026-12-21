@@ -67,7 +67,7 @@ jobs:
               if perm not in content and "<application" in content:
                   content = content.replace("<application", f"{perm}\n    <application", 1)
                   manifest.write_text(content, encoding="utf-8")
-              EOF
+       EOF
 
       - name: Download Zain font and register assets
         run: |
@@ -126,17 +126,17 @@ jobs:
                       1,
                   )
                   gradle_groovy.write_text(text, encoding="utf-8")
-                EOF
+     EOF
 
       - name: Analyze Dart code
         working-directory: alamana_app
-          run: |
+       run: |
           set -euo pipefail
-           flutter analyze --no-fatal-infos --no-fatal-warnings 2>&1 | tee ../analyze.log
+         flutter analyze --no-fatal-infos --no-fatal-warnings 2>&1 | tee ../analyze.log
 
       - name: Run unit tests if present
-          working-directory: alamana_app
-          run: |
+      working-directory: alamana_app
+      run: |
           set -euo pipefail
           if [ -d "test" ] && [ -n "$(find test -name '*_test.dart' -print -quit)" ]; then
             echo "Skipping tests."
