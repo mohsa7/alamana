@@ -153,8 +153,7 @@ String norm(String s) {
 }
 
 String normNum(String s) => norm(s).replaceAll(RegExp(r'[^a-z0-9]'), '');
-bool matchQ(String text, String q) =>
-  Item? findItemByBarcode(String barcode) {
+
   final code = barcode.trim();
   if (code.isEmpty) return null;
   for (final it in allItems) {
