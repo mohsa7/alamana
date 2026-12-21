@@ -9,50 +9,52 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '17'
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          cache: true
 
-      - name: Flutter pub get
-        working-directory: alamana_app
-        run: flutter pub get
-
-      - name: Ensure INTERNET permission in AndroidManifest.xml
-        run: |
-          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/><application|' \
-          alamana_app/android/app/src/main/AndroidManifest.xml
-
-      - name: Download font
+      - name: Download Zain font
         run: |
           mkdir -p alamana_app/assets/fonts
-          curl -L -o alamana_app/assets/fonts/Zain-Regular.ttf \
-          https://github.com/google/fonts/raw/main/ofl/zain/Zain-Regular.ttf
+          curl -fL -o alamana_app/assets/fonts/Zain-Regular.ttf \
+            https://github.com/google/fonts/raw/main/ofl/zain/Zain-Regular.ttf
+          test -s alamana_app/assets/fonts/Zain-Regular.ttf
 
-      - name: Ensure font asset in pubspec.yaml
+      - name: Ensure INTERNET permission
         run: |
-          if ! grep -q "assets/fonts" alamana_app/pubspec.yaml; then
-            sed -i '/^flutter:/a\  assets:\n    - assets/fonts/' alamana_app/pubspec.yaml
+          MANIFEST=alamana_app/android/app/src/main/AndroidManifest.xml
+          if ! grep -q 'android.permission.INTERNET' "$MANIFEST"; then
+            sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' "$MANIFEST"
           fi
 
-      - name: Add required packages
+      - name: Install dependencies
         working-directory: alamana_app
         run: |
           flutter pub add shared_preferences printing pdf share_plus url_launcher file_picker excel read_pdf_text barcode_widget
+          flutter pub get
 
-      - name: Disable minify/shrink for debug signing in build.gradle.kts
+      - name: Disable R8 shrink for debug-signed release
         run: |
-          sed -i 's|signingConfig = signingConfigs.getByName("debug")|signingConfig = signingConfigs.getByName("debug")\
-\n            isMinifyEnabled = false\
-\n            isShrinkResources = false|' \
-          alamana_app/android/app/build.gradle.kts
+          GRADLE=alamana_app/android/app/build.gradle.kts
+          if ! grep -q "isMinifyEnabled = false" "$GRADLE"; then
+            sed -i 's|signingConfig = signingConfigs.getByName("debug")|signingConfig = signingConfigs.getByName("debug")\n            isMinifyEnabled = false\n            isShrinkResources = false|' "$GRADLE"
+          fi
 
       - name: Build release APK
         working-directory: alamana_app
         run: flutter build apk --release --no-shrink
 
-      - name: Upload artifact
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: app-release
           path: alamana_app/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
