@@ -1,43 +1,170 @@
-name: build
+name: Build APK
 
 on:
   push:
-    branches: [ main ]
+    branches: ["**"]
   workflow_dispatch:
 
 jobs:
-  android:
+  build:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: alamana_app
-
+        shell: bash
     steps:
-      - name: Checkout code
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Java
-        uses: actions/setup-java@v4
+      - name: Setup Java
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
 
-      - name: Set up Flutter
+      - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          cache: true
+
+      - name: Prepare Flutter project and sync main.dart
+        run: |
+          set -euo pipefail
+          if [ ! -f "alamana_app/pubspec.yaml" ]; then
+            flutter create alamana_app
+          fi
+          if [ -f "./main.dart" ]; then
+            mkdir -p alamana_app/lib
+            cp ./main.dart alamana_app/lib/main.dart
+          elif [ ! -f "alamana_app/lib/main.dart" ]; then
+            echo "Error: main.dart not found in repo root or alamana_app/lib/main.dart"
+            exit 1
+          fi
+          test -f alamana_app/pubspec.yaml
+
+      - name: Cache Gradle, NDK, and Pub
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.pub-cache
+            ${{ env.ANDROID_HOME }}/ndk
+          key: ${{ runner.os }}-flutter-stack-${{ hashFiles('alamana_app/pubspec.yaml', 'alamana_app/android/**/build.gradle*', 'alamana_app/android/gradle-wrapper.properties') || 'initial' }}
+          restore-keys: |
+            ${{ runner.os }}-flutter-stack-
+
+      - name: Add INTERNET permission to AndroidManifest.xml
+        run: |
+          set -euo pipefail
+          python3 - <<'EOF'
+          from pathlib import Path
+
+          manifest = Path("alamana_app/android/app/src/main/AndroidManifest.xml")
+          if manifest.exists():
+              content = manifest.read_text(encoding="utf-8")
+              perm = '<uses-permission android:name="android.permission.INTERNET"/>'
+              if perm not in content and "<application" in content:
+                  content = content.replace("<application", f"{perm}\n    <application", 1)
+                  manifest.write_text(content, encoding="utf-8")
+          EOF
+
+      - name: Download Zain font and register assets
+        run: |
+          set -euo pipefail
+          mkdir -p alamana_app/assets/fonts
+          curl -fsSL --retry 3 --retry-delay 2 \
+            -o alamana_app/assets/fonts/Zain-Regular.ttf \
+            https://github.com/google/fonts/raw/main/ofl/zain/Zain-Regular.ttf
+          python3 - <<'EOF'
+          from pathlib import Path
+
+          pubspec = Path("alamana_app/pubspec.yaml")
+          text = pubspec.read_text(encoding="utf-8")
+          if "assets/fonts/" not in text and "flutter:\n" in text:
+              text = text.replace(
+                  "flutter:\n",
+                  "flutter:\n  uses-material-design: true\n  assets:\n    - assets/fonts/\n",
+                  1,
+              )
+              pubspec.write_text(text, encoding="utf-8")
+          EOF
 
       - name: Install Flutter dependencies
-        run: flutter pub get
+        working-directory: alamana_app
+        run: |
+          set -euo pipefail
+          flutter pub add shared_preferences printing pdf share_plus file_picker excel path_provider
+          flutter pub get
 
-      - name: Analyze project
-        run: flutter analyze
+      - name: Configure release build.gradle.kts / build.gradle
+        run: |
+          set -euo pipefail
+          python3 - <<'EOF'
+          from pathlib import Path
+
+          gradle_kts = Path("alamana_app/android/app/build.gradle.kts")
+          if gradle_kts.exists():
+              text = gradle_kts.read_text(encoding="utf-8")
+              target = 'signingConfig = signingConfigs.getByName("debug")'
+              replacement = (
+                  target
+                  + '\n            isMinifyEnabled = false'
+                  + '\n            isShrinkResources = false'
+              )
+              if "isMinifyEnabled = false" not in text and target in text:
+                  text = text.replace(target, replacement, 1)
+                  gradle_kts.write_text(text, encoding="utf-8")
+
+          gradle_groovy = Path("alamana_app/android/app/build.gradle")
+          if gradle_groovy.exists():
+              text = gradle_groovy.read_text(encoding="utf-8")
+              if "minifyEnabled" not in text and "buildTypes {" in text:
+                  text = text.replace(
+                      "release {\n",
+                      "release {\n                minifyEnabled false\n                shrinkResources false\n",
+                      1,
+                  )
+                  gradle_groovy.write_text(text, encoding="utf-8")
+          EOF
+
+      - name: Analyze Dart code
+        working-directory: alamana_app
+        run: |
+          set -euo pipefail
+          flutter analyze 2>&1 | tee ../analyze.log
+
+      - name: Run unit tests if present
+        working-directory: alamana_app
+        run: |
+          set -euo pipefail
+          if [ -d "test" ] && [ -n "$(find test -name '*_test.dart' -print -quit)" ]; then
+            flutter test 2>&1 | tee ../test.log
+          else
+            echo "No Dart tests found, skipping flutter test."
+          fi
 
       - name: Build release APK
-        run: flutter build apk --release --no-shrink
+        working-directory: alamana_app
+        run: |
+          set -euo pipefail
+          flutter build apk --release --no-shrink 2>&1 | tee ../build-apk.log
 
-      - name: Upload APK
+      - name: Upload APK artifact
+        if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: alamana-release-apk
+          name: app-release
           path: alamana_app/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+
+      - name: Upload diagnostic logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-diagnostics
+          path: |
+            analyze.log
+            test.log
+            build-apk.log
+          if-no-files-found: ignore
