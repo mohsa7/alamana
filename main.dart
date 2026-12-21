@@ -2092,7 +2092,7 @@ class _InvoiceEditorPageState extends State<InvoiceEditorPage> {
                   const SizedBox(height: 8),
                   OutlinedButton.icon(
                     icon: const Icon(Icons.calendar_today),
-                    label: Text('${_date.year}-${_date.month.toString().padLeft(2, '0')}-${_date.day.toString().padLeft(2, '0')}'),
+                  
                     onPressed: () async {
                       final d = await showDatePicker(context: context, initialDate: _date, firstDate: DateTime(2020), lastDate: DateTime(2100));
                       if (d != null) setState(() => _date = d);
