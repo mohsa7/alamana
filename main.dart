@@ -1,14 +1,9 @@
 import 'dart:convert';
-import 'dart:io';
-import 'package:excel/excel.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Future<pw.Font> loadArabicFont() async {
@@ -127,13 +122,9 @@ Future<Uint8List> _renderQrPng(String payload) async {
 }
 
 const Color kGreen = Color(0xFF1B5E20);
-const Color kGreenLight = Color(0xFFE8F5E9);
 const Color kBg = Color(0xFFF4F6F4);
-const Color kOrange = Color(0xFFFF6D00);
 const Color kBlue = Color(0xFF1565C0);
-const Color kPurple = Color(0xFF6A1B9A);
 const Color kRed = Color(0xFFC62828);
-const Color kTeal = Color(0xFF00695C);
 
 double taxRate = 15;
 double zakatRate = 2.5;
@@ -147,8 +138,6 @@ int _idCounter = 100;
 String _genId(String prefix) => '${prefix}_${DateTime.now().microsecondsSinceEpoch}_${_idCounter++}';
 
 String fmt(double v) => '${v.toStringAsFixed(2)} ر.س';
-String fmt0(double v) => '${v.toStringAsFixed(0)} ر.س';
-
 double _roundStockValue(double v) => (v * 100).roundToDouble() / 100;
 
 String norm(String s) {
@@ -217,17 +206,6 @@ List<Item> allItems = [
   Item(id: 'itm_4', name: 'بوجيهات', nameEn: 'Spark Plugs', number: '90919-01210', barcode: '6221004', unit: 'طقم', buy: 15, sell: 30, stock: 100, location: 'رف B2'),
   Item(id: 'itm_5', name: 'مساعد أمامي', nameEn: 'Front Shock Absorber', number: '48510-0K010', barcode: '6221005', unit: 'حبة', buy: 300, sell: 450, stock: 8, location: 'رف C1'),
 ];
-
-bool _isAlt(Item a, Item b) =>
-    a.altIds.any((x) => x == b.id || normNum(x) == normNum(b.barcode) || normNum(x) == normNum(b.number));
-
-List<Item> alternativesOf(Item e) =>
-    allItems.where((i) => i.id != e.id && (_isAlt(e, i) || _isAlt(i, e))).toList();
-
-String altText(Item e) {
-  var a = alternativesOf(e);
-  return a.isEmpty ? '' : '\nبدائل: ${a.map((x) => '${x.name} (${x.stock})').join('، ')}';
-}
 
 class Party {
   String name, phone, taxNumber;
@@ -355,7 +333,6 @@ class StockMovement {
 Map<String, double> openingStockByItemId = {};
 Map<String, double> openingAvgByItemId = {};
 
-const String _kCsvSeparatorPrefKey = 'stock_movements_csv_separator';
 const String _kLastStockRebuildAtKey = 'last_stock_rebuild_at';
 const String _kLastStockRebuildCountKey = 'last_stock_rebuild_count';
 
@@ -379,32 +356,10 @@ Future<void> loadOpeningBalances() async {
   }
 }
 
-Future<void> saveLastCsvSeparator(String separator) async {
-  final prefs = await SharedPreferences.getInstance();
-  await prefs.setString(_kCsvSeparatorPrefKey, separator == ';' ? ';' : ',');
-}
-
-Future<String> loadLastCsvSeparator() async {
-  final prefs = await SharedPreferences.getInstance();
-  return prefs.getString(_kCsvSeparatorPrefKey) == ';' ? ';' : ',';
-}
-
 Future<void> saveLastStockRebuildMeta({required DateTime timestamp, required int movementCount}) async {
   final prefs = await SharedPreferences.getInstance();
   await prefs.setString(_kLastStockRebuildAtKey, timestamp.toUtc().toIso8601String());
   await prefs.setInt(_kLastStockRebuildCountKey, movementCount < 0 ? 0 : movementCount);
-}
-
-Future<DateTime?> loadLastStockRebuildAt() async {
-  final prefs = await SharedPreferences.getInstance();
-  final raw = prefs.getString(_kLastStockRebuildAtKey);
-  if (raw == null || raw.isEmpty) return null;
-  return DateTime.tryParse(raw)?.toLocal();
-}
-
-Future<int?> loadLastStockRebuildCount() async {
-  final prefs = await SharedPreferences.getInstance();
-  return prefs.getInt(_kLastStockRebuildCountKey);
 }
 
 List<StockMovement> rebuildStockAndAvgCost({
@@ -521,24 +476,6 @@ List<StockMovement> rebuildStockAndAvgCost({
     it.avgCost = avgMap[it.id] ?? it.avgCost;
   }
 
-  return movements;
-}
-
-Future<List<StockMovement>> runRebuildAndSaveOpeningBalances({
-  Map<String, double>? stockMap,
-  Map<String, double>? avgMap,
-  bool resetLastMetaBeforeRebuild = true,
-}) async {
-  if (stockMap != null) openingStockByItemId = Map<String, double>.from(stockMap);
-  if (avgMap != null) openingAvgByItemId = Map<String, double>.from(avgMap);
-  await saveOpeningBalances();
-  final movements = rebuildStockAndAvgCost(
-    openingStockByItemId: openingStockByItemId,
-    openingAvgByItemId: openingAvgByItemId,
-    resetLastMetaBeforeRebuild: resetLastMetaBeforeRebuild,
-  );
-  await saveData();
-  await saveLastStockRebuildMeta(timestamp: DateTime.now(), movementCount: movements.length);
   return movements;
 }
 
@@ -665,6 +602,31 @@ List<JournalEntry> journalEntries = [];
 bool _isExpenseAccountCode(String code) => code.startsWith('5');
 double voucherTaxAmount(Voucher v) => v.effectiveVatAmount();
 
+String _purchaseVatJournalId(String invoiceNo) => 'je_pinv_$invoiceNo';
+String _purchaseVatJournalNo(String invoiceNo) => 'PINV-VAT-$invoiceNo';
+
+bool _isVoucherVatJournal(JournalEntry je) =>
+    je.no.startsWith('VAT-') || je.id.startsWith('je_vat');
+
+bool _isPurchaseVatJournal(JournalEntry je) =>
+    je.no.startsWith('PINV-VAT-') || je.id.startsWith('je_pinv_');
+
+void _removePurchaseVatJournal(InvoiceData inv) {
+  final targetId = _purchaseVatJournalId(inv.no);
+  final targetNo = _purchaseVatJournalNo(inv.no);
+  journalEntries.removeWhere((je) => je.id == targetId || je.no == targetNo);
+}
+
+void _removeVoucherVatJournal(Voucher voucher) {
+  final targetId = voucher.vatJournalEntryId;
+  final targetNo = 'VAT-${voucher.id}';
+  journalEntries.removeWhere(
+    (je) =>
+        (targetId != null && targetId.isNotEmpty && je.id == targetId) ||
+        je.no == targetNo,
+  );
+}
+
 JournalEntry? buildVoucherVatDeductionJournalEntry(Voucher v, {String? existingId}) {
   final tax = _roundStockValue(v.effectiveVatAmount());
   if (tax <= 0) return null;
@@ -681,7 +643,7 @@ JournalEntry? buildVoucherVatDeductionJournalEntry(Voucher v, {String? existingI
 }
 
 void syncVoucherVatDeductionJournal(Voucher v, {bool deductFromCollectedVat = true}) {
-  journalEntries.removeWhere((je) => je.id == v.vatJournalEntryId || je.no == 'VAT-${v.id}');
+  _removeVoucherVatJournal(v);
   if (!deductFromCollectedVat) {
     v.vatJournalEntryId = null;
     return;
@@ -693,6 +655,179 @@ void syncVoucherVatDeductionJournal(Voucher v, {bool deductFromCollectedVat = tr
   }
   journalEntries.add(entry);
   v.vatJournalEntryId = entry.id;
+}
+
+Future<void> saveData() async {
+  ensureTaxAccountsInTree();
+  final p = await SharedPreferences.getInstance();
+  await p.setString('items', jsonEncode(allItems.map((e) => {
+    'id': e.id, 'name': e.name, 'nameEn': e.nameEn, 'number': e.number, 'barcode': e.barcode, 'unit': e.unit,
+    'buy': e.buy, 'sell': e.sell, 'stock': e.stock, 'location': e.location, 'altNumbers': e.altNumbers,
+    'altIds': e.altIds, 'avgCost': e.avgCost, 'lastBuy': e.lastBuy, 'lastSell': e.lastSell,
+    'lastSupplier': e.lastSupplier, 'lastPurchaseDate': e.lastPurchaseDate, 'lastSaleDate': e.lastSaleDate,
+  }).toList()));
+  await p.setString('accounts', jsonEncode(accounts.map((e) => {'code': e.code, 'name': e.name}).toList()));
+  await p.setString('vouchers', jsonEncode(vouchers.map((e) => {
+    'id': e.id, 'type': e.type, 'accountCode': e.accountCode, 'name': e.name, 'amount': e.amount, 'note': e.note,
+    'date': e.date.toIso8601String(), 'vatIncluded': e.vatIncluded, 'vatMode': e.vatMode.wire,
+    'vatAmount': e.vatAmount, 'vatJournalEntryId': e.vatJournalEntryId,
+  }).toList()));
+  await p.setString('journal_entries', jsonEncode(journalEntries.map((e) => {
+    'id': e.id, 'no': e.no, 'description': e.description, 'date': e.date.toIso8601String(), 'isZakatEntry': e.isZakatEntry,
+    'lines': e.lines.map((l) => {'accountCode': l.accountCode, 'debit': l.debit, 'credit': l.credit, 'memo': l.memo}).toList(),
+  }).toList()));
+  await p.setString('invoices', jsonEncode(savedInvoices.map((e) => {
+    'no': e.no, 'type': e.type, 'branch': e.branch, 'party': e.party, 'payment': e.payment,
+    'paidAmount': e.paidAmount, 'sellerName': e.sellerName, 'sellerTax': e.sellerTax, 'buyerTax': e.buyerTax, 'phone': e.phone,
+    'extraDisc': e.effectiveExtraDisc, 'extraDiscValue': e.extraDiscValue, 'extraDiscPercent': e.extraDiscPercent,
+    'discAfterTax': e.discAfterTax, 'received': e.received, 'date': e.date.toIso8601String(),
+    'rows': e.rows.map((r) => {
+      'itemId': r.item?.id, 'barcode': r.item?.barcode, 'qty': r.qty, 'price': r.price,
+      'discPercent': r.discPercent, 'discAmount': r.discAmount, 'deductions': r.deductions,
+      'note': r.note, 'displayName': r.displayName,
+    }).toList(),
+  }).toList()));
+  await p.setString('settings', jsonEncode({
+    'companyName': companyName, 'companyPhone': companyPhone, 'companyAddress': companyAddress,
+    'companyTax': companyTax, 'userName': userName, 'taxRate': taxRate, 'zakatRate': zakatRate,
+  }));
+}
+
+Future<void> loadData() async {
+  final p = await SharedPreferences.getInstance();
+  final sSettings = p.getString('settings');
+  if (sSettings != null && sSettings.isNotEmpty) {
+    final m = jsonDecode(sSettings) as Map<String, dynamic>;
+    companyName = (m['companyName'] ?? companyName).toString();
+    companyPhone = (m['companyPhone'] ?? '').toString();
+    companyAddress = (m['companyAddress'] ?? '').toString();
+    companyTax = (m['companyTax'] ?? '').toString();
+    userName = (m['userName'] ?? userName).toString();
+    taxRate = (m['taxRate'] as num? ?? 15).toDouble();
+    zakatRate = (m['zakatRate'] as num? ?? 2.5).toDouble();
+  }
+  final sItems = p.getString('items');
+  if (sItems != null && sItems.isNotEmpty) {
+    allItems = (jsonDecode(sItems) as List).map((raw) {
+      final e = raw as Map<String, dynamic>;
+      return Item(
+        id: e['id']?.toString(),
+        name: (e['name'] ?? '').toString(),
+        nameEn: (e['nameEn'] ?? '').toString(),
+        number: (e['number'] ?? '').toString(),
+        barcode: (e['barcode'] ?? '').toString(),
+        unit: (e['unit'] ?? 'حبة').toString(),
+        buy: (e['buy'] as num? ?? 0).toDouble(),
+        sell: (e['sell'] as num? ?? 0).toDouble(),
+        stock: (e['stock'] as num? ?? 0).toInt(),
+        location: (e['location'] ?? '').toString(),
+        altNumbers: (e['altNumbers'] ?? '').toString(),
+        altIds: List<String>.from(e['altIds'] ?? const []),
+        avgCost: (e['avgCost'] as num?)?.toDouble(),
+        lastBuy: (e['lastBuy'] as num?)?.toDouble(),
+        lastSell: (e['lastSell'] as num?)?.toDouble(),
+        lastSupplier: (e['lastSupplier'] ?? '').toString(),
+        lastPurchaseDate: (e['lastPurchaseDate'] ?? '').toString(),
+        lastSaleDate: (e['lastSaleDate'] ?? '').toString(),
+      );
+    }).toList();
+  }
+  final sAcc = p.getString('accounts');
+  if (sAcc != null && sAcc.isNotEmpty) {
+    accounts = (jsonDecode(sAcc) as List).map((raw) {
+      final e = raw as Map<String, dynamic>;
+      return Account((e['code'] ?? '').toString(), (e['name'] ?? '').toString());
+    }).toList();
+  }
+  ensureTaxAccountsInTree();
+  final sV = p.getString('vouchers');
+  if (sV != null && sV.isNotEmpty) {
+    vouchers = (jsonDecode(sV) as List).map((raw) {
+      final e = raw as Map<String, dynamic>;
+      return Voucher(
+        id: e['id']?.toString(),
+        type: (e['type'] ?? 'سند صرف').toString(),
+        accountCode: (e['accountCode'] ?? '51').toString(),
+        name: (e['name'] ?? '').toString(),
+        amount: (e['amount'] as num? ?? 0).toDouble(),
+        note: (e['note'] ?? '').toString(),
+        date: DateTime.tryParse((e['date'] ?? '').toString()) ?? DateTime.now(),
+        vatIncluded: e['vatIncluded'] as bool? ?? true,
+        vatMode: VoucherVatModeX.fromWire(e['vatMode']?.toString()),
+        vatAmount: (e['vatAmount'] as num?)?.toDouble() ?? 0,
+        vatJournalEntryId: e['vatJournalEntryId']?.toString(),
+      );
+    }).toList();
+  }
+  final sJe = p.getString('journal_entries');
+  if (sJe != null && sJe.isNotEmpty) {
+    journalEntries = (jsonDecode(sJe) as List).map((raw) {
+      final e = raw as Map<String, dynamic>;
+      return JournalEntry(
+        id: e['id']?.toString(),
+        no: (e['no'] ?? '').toString(),
+        description: (e['description'] ?? '').toString(),
+        date: DateTime.tryParse((e['date'] ?? '').toString()) ?? DateTime.now(),
+        isZakatEntry: e['isZakatEntry'] as bool? ?? false,
+        lines: (e['lines'] as List? ?? []).map((lRaw) {
+          final l = lRaw as Map<String, dynamic>;
+          return JournalLine(
+            accountCode: (l['accountCode'] ?? '').toString(),
+            debit: (l['debit'] as num? ?? 0).toDouble(),
+            credit: (l['credit'] as num? ?? 0).toDouble(),
+            memo: (l['memo'] ?? '').toString(),
+          );
+        }).toList(),
+      );
+    }).toList();
+  }
+  final sInv = p.getString('invoices');
+  if (sInv != null && sInv.isNotEmpty) {
+    savedInvoices = (jsonDecode(sInv) as List).map((raw) {
+      final e = raw as Map<String, dynamic>;
+      final rows = (e['rows'] as List? ?? []).map((rRaw) {
+        final r = rRaw as Map<String, dynamic>;
+        final itemId = r['itemId']?.toString();
+        final barcode = r['barcode']?.toString();
+        var matches = itemId != null ? allItems.where((i) => i.id == itemId) : const Iterable<Item>.empty();
+        if (matches.isEmpty && barcode != null) matches = allItems.where((i) => i.barcode == barcode);
+        return InvRow(
+          item: matches.isEmpty ? null : matches.first,
+          qty: (r['qty'] as num? ?? 0).toDouble(),
+          price: (r['price'] as num? ?? 0).toDouble(),
+          discPercent: (r['discPercent'] as num? ?? 0).toDouble(),
+          discAmount: (r['discAmount'] as num? ?? 0).toDouble(),
+          deductions: (r['deductions'] as num? ?? 0).toDouble(),
+          note: (r['note'] ?? '').toString(),
+          displayName: (r['displayName'] ?? '').toString(),
+        );
+      }).toList();
+      final ed = (e['extraDisc'] as num? ?? 0).toDouble();
+      return InvoiceData(
+        no: (e['no'] ?? '').toString(),
+        type: (e['type'] ?? 'فاتورة مبيعات').toString(),
+        rows: rows,
+        date: DateTime.tryParse((e['date'] ?? '').toString()) ?? DateTime.now(),
+        branch: (e['branch'] ?? 'الفرع الرئيسي').toString(),
+        party: (e['party'] ?? '').toString(),
+        payment: (e['payment'] ?? 'نقدي').toString(),
+        phone: (e['phone'] ?? '').toString(),
+        sellerName: (e['sellerName'] ?? '').toString(),
+        sellerTax: (e['sellerTax'] ?? '').toString(),
+        buyerTax: (e['buyerTax'] ?? '').toString(),
+        extraDisc: ed,
+        extraDiscValue: (e['extraDiscValue'] as num?)?.toDouble() ?? ed,
+        extraDiscPercent: (e['extraDiscPercent'] as num?)?.toDouble() ?? 0,
+        discAfterTax: (e['discAfterTax'] as num? ?? 0).toDouble(),
+        received: e['received'] as bool? ?? false,
+        paidAmount: (e['paidAmount'] as num? ?? 0).toDouble(),
+      );
+    }).toList();
+  }
+  await loadOpeningBalances();
+  if (savedInvoices.isNotEmpty || openingStockByItemId.isNotEmpty) {
+    rebuildStockAndAvgCost(openingStockByItemId: openingStockByItemId, openingAvgByItemId: openingAvgByItemId);
+  }
 }
 
 Future<void> upsertVoucher(Voucher updated, {Voucher? existing}) async {
@@ -715,11 +850,22 @@ Future<void> upsertVoucherWithVatJournal(
   Voucher? existing,
   bool deductFromCollectedVat = true,
 }) async {
-  if (existing != null && existing.id != updated.id) {
-    journalEntries.removeWhere((je) => je.id == existing.vatJournalEntryId || je.no == 'VAT-${existing.id}');
-  }
+  if (existing != null && existing.id != updated.id) _removeVoucherVatJournal(existing);
   syncVoucherVatDeductionJournal(updated, deductFromCollectedVat: deductFromCollectedVat);
   await upsertVoucher(updated, existing: existing);
+}
+
+Future<bool> deleteVoucher(Voucher voucher) async {
+  var removed = vouchers.remove(voucher);
+  if (voucher.id.isNotEmpty) {
+    final beforeLen = vouchers.length;
+    vouchers.removeWhere((v) => v.id == voucher.id);
+    if (vouchers.length < beforeLen) removed = true;
+  }
+  _removeVoucherVatJournal(voucher);
+  if (!removed) return false;
+  await saveData();
+  return true;
 }
 
 double vatPaidFromInvoices() =>
@@ -745,35 +891,27 @@ double _journalDeltaForAccount(String code) {
   return sum;
 }
 
-double _journalCreditForAccount(String code, {String? prefixToExclude}) {
-  double sum = 0;
-  for (final je in journalEntries) {
-    if (prefixToExclude != null && je.no.startsWith(prefixToExclude)) continue;
-    for (final line in je.lines) {
-      if (line.accountCode == code) sum += line.credit;
-    }
-  }
-  return sum;
-}
-
 double accountBalance(String code) {
   final jDelta = _journalDeltaForAccount(code);
   switch (code) {
     case kVatPaidAccountCode:
-      final manualCredits = _journalCreditForAccount(kVatPaidAccountCode, prefixToExclude: 'VAT-');
-      final debits = journalEntries
-          .where((je) => !je.no.startsWith('VAT-') && !je.no.startsWith('PINV-VAT-'))
-          .fold(0.0, (s, je) => s + je.lines.where((l) => l.accountCode == kVatPaidAccountCode).fold(0.0, (a, b) => a + b.debit));
-      return (vatTotalPaid() + debits - manualCredits).clamp(0, double.infinity);
+      final manualCredits = journalEntries.where((je) => !_isVoucherVatJournal(je)).fold(0.0, (sum, je) {
+        return sum + je.lines.where((l) => l.accountCode == kVatPaidAccountCode).fold(0.0, (a, b) => a + b.credit);
+      });
+      final manualDebits = journalEntries.where((je) => !_isVoucherVatJournal(je) && !_isPurchaseVatJournal(je)).fold(0.0, (sum, je) {
+        return sum + je.lines.where((l) => l.accountCode == kVatPaidAccountCode).fold(0.0, (a, b) => a + b.debit);
+      });
+      return (vatTotalPaid() + manualDebits - manualCredits).clamp(0.0, double.infinity);
     case kVatCollectedAccountCode:
-      return (vatCollectedFromInvoices() - jDelta).clamp(0, double.infinity);
+      return (vatCollectedFromInvoices() - jDelta).clamp(0.0, double.infinity);
     case kZakatProvisionAccountCode:
       return -jDelta;
     case kZakatExpenseAccountCode:
       final vZakat = vouchers.where((v) => v.type == 'سند صرف' && v.accountCode == kZakatExpenseAccountCode).fold(0.0, (s, v) => s + v.amount);
       return vZakat + jDelta;
     case '13':
-      return allItems.fold(0.0, (s, it) => s + (it.stock < 0 ? 0 : it.stock) * it.avgCost) + jDelta;
+      final stockValue = allItems.fold(0.0, (s, it) => s + (it.stock < 0 ? 0 : it.stock) * it.avgCost);
+      return _roundStockValue(stockValue + jDelta);
     case '41':
       return savedInvoices.where((e) => e.type == 'فاتورة مبيعات').fold(0.0, (s, e) => s + e.subTotal) - jDelta;
     case '42':
@@ -790,8 +928,8 @@ JournalEntry? buildPurchaseInvoiceVatJournalEntry(InvoiceData inv) {
   final tax = _roundStockValue(inv.tax);
   if (tax <= 0) return null;
   return JournalEntry(
-    id: 'je_pinv_${inv.no}',
-    no: 'PINV-VAT-${inv.no}',
+    id: _purchaseVatJournalId(inv.no),
+    no: _purchaseVatJournalNo(inv.no),
     description: 'خصم ضريبة فاتورة مشتريات رقم ${inv.no} (${inv.party})',
     date: inv.date,
     lines: [
@@ -802,7 +940,7 @@ JournalEntry? buildPurchaseInvoiceVatJournalEntry(InvoiceData inv) {
 }
 
 void syncPurchaseInvoiceVatJournal(InvoiceData inv, {bool deductFromCollectedVat = true}) {
-  journalEntries.removeWhere((je) => je.no == 'PINV-VAT-${inv.no}' || je.id == 'je_pinv_${inv.no}');
+  _removePurchaseVatJournal(inv);
   if (!deductFromCollectedVat) return;
   final entry = buildPurchaseInvoiceVatJournalEntry(inv);
   if (entry != null) journalEntries.add(entry);
@@ -814,18 +952,19 @@ Future<void> savePurchaseInvoice({
   bool deductVatInJournal = true,
 }) async {
   if (existing != null) {
+    _removePurchaseVatJournal(existing);
     final idx = savedInvoices.indexOf(existing);
     if (idx != -1) {
       savedInvoices[idx] = invoice;
     } else {
-      final byNo = savedInvoices.indexWhere((e) => e.no == existing.no && e.type == 'فاتورة مشتريات');
-      if (byNo != -1) savedInvoices[byNo] = invoice; else savedInvoices.add(invoice);
+      final sameDateIdx = savedInvoices.indexWhere((e) => e.type == 'فاتورة مشتريات' && e.no == existing.no && e.date == existing.date);
+      if (sameDateIdx != -1) savedInvoices[sameDateIdx] = invoice; else savedInvoices.add(invoice);
     }
-    journalEntries.removeWhere((je) => je.no == 'PINV-VAT-${existing.no}' || je.id == 'je_pinv_${existing.no}');
   } else {
-    savedInvoices.removeWhere((e) => e.no == invoice.no && e.type == 'فاتورة مشتريات');
+    savedInvoices.removeWhere((e) => e.type == 'فاتورة مشتريات' && e.no == invoice.no && e.date == invoice.date);
     savedInvoices.add(invoice);
   }
+  _removePurchaseVatJournal(invoice);
   syncPurchaseInvoiceVatJournal(invoice, deductFromCollectedVat: deductVatInJournal);
   final movements = rebuildStockAndAvgCost(openingStockByItemId: openingStockByItemId, openingAvgByItemId: openingAvgByItemId);
   await saveLastStockRebuildMeta(timestamp: DateTime.now(), movementCount: movements.length);
@@ -835,7 +974,7 @@ Future<void> savePurchaseInvoice({
 Future<void> deletePurchaseInvoice(InvoiceData inv) async {
   savedInvoices.remove(inv);
   savedInvoices.removeWhere((e) => e.no == inv.no && e.type == 'فاتورة مشتريات');
-  journalEntries.removeWhere((je) => je.no == 'PINV-VAT-${inv.no}' || je.id == 'je_pinv_${inv.no}');
+  _removePurchaseVatJournal(inv);
   final movements = rebuildStockAndAvgCost(openingStockByItemId: openingStockByItemId, openingAvgByItemId: openingAvgByItemId);
   await saveLastStockRebuildMeta(timestamp: DateTime.now(), movementCount: movements.length);
   await saveData();
@@ -859,4 +998,571 @@ MonthlyProfitSummary calculateMonthlyProfitSummary({DateTime? referenceDate}) {
   bool inMonth(DateTime d) => d.year == ref.year && d.month == ref.month;
 
   double salesSubtotal = 0, invoiceProfit = 0;
-  for (final inv in savedInvoices)
+  for (final inv in savedInvoices) {
+    if (!inMonth(inv.date)) continue;
+    if (inv.type == 'فاتورة مبيعات') {
+      salesSubtotal += inv.subTotal;
+      invoiceProfit += inv.profit;
+    } else if (inv.type == 'مردود مبيعات') {
+      salesSubtotal -= inv.subTotal;
+      invoiceProfit += inv.profit;
+    }
+  }
+
+  double voucherExpensesExVat = 0;
+  for (final v in vouchers) {
+    if (!inMonth(v.date)) continue;
+    if (v.type == 'سند صرف' && _isExpenseAccountCode(v.accountCode)) {
+      final net = v.amount - voucherTaxAmount(v);
+      voucherExpensesExVat += net < 0 ? 0 : net;
+    }
+  }
+
+  double journalExpensesExVat = 0;
+  for (final je in journalEntries) {
+    if (!inMonth(je.date)) continue;
+    for (final line in je.lines) {
+      if (_isExpenseAccountCode(line.accountCode)) journalExpensesExVat += (line.debit - line.credit);
+    }
+  }
+
+  final totalExpensesExVat = voucherExpensesExVat + journalExpensesExVat;
+  return MonthlyProfitSummary(
+    salesSubtotal: salesSubtotal,
+    grossProfitFromInvoices: invoiceProfit,
+    voucherExpensesExVat: voucherExpensesExVat,
+    journalExpensesExVat: journalExpensesExVat,
+    totalExpensesExVat: totalExpensesExVat,
+    netMonthlyProfit: invoiceProfit - totalExpensesExVat,
+  );
+}
+
+InputDecoration dec(String label) => InputDecoration(
+  labelText: label, border: const OutlineInputBorder(), filled: true, fillColor: Colors.white, isDense: true,
+);
+
+Widget _invRow(String a, String b, {bool bold = false}) => Padding(
+  padding: const EdgeInsets.symmetric(vertical: 3),
+  child: Row(children: [
+    Expanded(child: Text(a, style: TextStyle(fontWeight: bold ? FontWeight.bold : FontWeight.normal))),
+    Text(b, style: TextStyle(fontWeight: bold ? FontWeight.bold : FontWeight.normal)),
+  ]),
+);
+
+class MonthlyProfitCard extends StatelessWidget {
+  final DateTime? referenceDate;
+  final VoidCallback? onTap;
+
+  const MonthlyProfitCard({super.key, this.referenceDate, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = calculateMonthlyProfitSummary(referenceDate: referenceDate);
+    final isProfit = s.netMonthlyProfit >= 0;
+    final accent = isProfit ? kGreen : kRed;
+    final prefix = s.netMonthlyProfit > 0 ? '+' : '';
+    final marginPrefix = s.marginPercent > 0 ? '+' : '';
+    final ref = referenceDate ?? DateTime.now();
+
+    return Card(
+      elevation: 1.5,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            gradient: LinearGradient(colors: [accent.withValues(alpha: 0.12), Colors.white], begin: Alignment.topRight, end: Alignment.bottomLeft),
+            border: Border.all(color: accent.withValues(alpha: 0.28)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(isProfit ? Icons.trending_up_rounded : Icons.trending_down_rounded, color: accent),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text('صافي الأرباح الشهرية (${ref.month}/${ref.year})', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold))),
+                  Text('$marginPrefix${s.marginPercent.toStringAsFixed(1)}%', style: TextStyle(fontWeight: FontWeight.bold, color: accent)),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text('$prefix${fmt(s.netMonthlyProfit)}', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: accent)),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(child: _invRow('ربح الفواتير', fmt(s.grossProfitFromInvoices))),
+                  const SizedBox(width: 12),
+                  Expanded(child: _invRow('كل المصروفات', fmt(s.totalExpensesExVat))),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class VoucherEditorScreen extends StatefulWidget {
+  final Voucher? initial;
+  const VoucherEditorScreen({super.key, this.initial});
+
+  @override
+  State<VoucherEditorScreen> createState() => _VoucherEditorScreenState();
+}
+
+class _VoucherEditorScreenState extends State<VoucherEditorScreen> {
+  late final TextEditingController _nameCtrl, _amountCtrl, _vatCtrl, _noteCtrl;
+  late String _accountCode;
+  late VoucherVatMode _vatMode;
+  bool _deductVatInJournal = true;
+
+  @override
+  void initState() {
+    super.initState();
+    final v = widget.initial;
+    _nameCtrl = TextEditingController(text: v?.name ?? '');
+    _amountCtrl = TextEditingController(text: v != null ? v.amount.toStringAsFixed(2) : '');
+    _vatMode = v?.vatMode ?? VoucherVatMode.auto;
+    _vatCtrl = TextEditingController(text: (v?.effectiveVatAmount() ?? 0).toStringAsFixed(2));
+    _noteCtrl = TextEditingController(text: v?.note ?? '');
+    _accountCode = v?.accountCode ?? '51';
+    _deductVatInJournal = v == null ? true : (v.vatJournalEntryId != null || journalEntries.any((je) => je.no == 'VAT-${v.id}'));
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _amountCtrl.dispose();
+    _vatCtrl.dispose();
+    _noteCtrl.dispose();
+    super.dispose();
+  }
+
+  void _recalcAutoVat() {
+    if (_vatMode != VoucherVatMode.auto) return;
+    final amount = double.tryParse(_amountCtrl.text.replaceAll(',', '')) ?? 0;
+    final isExpense = _isExpenseAccountCode(_accountCode) && _accountCode != kZakatExpenseAccountCode;
+    final vat = (!isExpense || taxRate <= 0 || amount <= 0) ? 0.0 : _roundStockValue(amount - (amount / (1 + taxRate / 100)));
+    _vatCtrl.text = vat.toStringAsFixed(2);
+  }
+
+  Future<void> _save() async {
+    final amount = double.tryParse(_amountCtrl.text.replaceAll(',', '')) ?? 0;
+    if (amount <= 0) return;
+    final manualVat = double.tryParse(_vatCtrl.text.replaceAll(',', '')) ?? 0;
+    final isExpense = _isExpenseAccountCode(_accountCode) && _accountCode != kZakatExpenseAccountCode;
+    final autoVat = (!isExpense || taxRate <= 0) ? 0.0 : _roundStockValue(amount - (amount / (1 + taxRate / 100)));
+    final voucher = Voucher(
+      id: widget.initial?.id,
+      type: 'سند صرف',
+      accountCode: _accountCode,
+      name: _nameCtrl.text.trim().isEmpty ? 'مصروف' : _nameCtrl.text.trim(),
+      amount: amount,
+      note: _noteCtrl.text.trim(),
+      date: widget.initial?.date ?? DateTime.now(),
+      vatIncluded: _vatMode != VoucherVatMode.none,
+      vatMode: _vatMode,
+      vatAmount: _vatMode == VoucherVatMode.manual ? manualVat.clamp(0, amount) : (_vatMode == VoucherVatMode.auto ? autoVat : 0),
+      vatJournalEntryId: widget.initial?.vatJournalEntryId,
+    );
+    await upsertVoucherWithVatJournal(voucher, existing: widget.initial, deductFromCollectedVat: _deductVatInJournal);
+    if (!mounted) return;
+    Navigator.of(context).pop(true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final expenseAccounts = accounts.where((a) => _isExpenseAccountCode(a.code)).toList();
+    final selectedCode = expenseAccounts.any((a) => a.code == _accountCode) ? _accountCode : '51';
+    return Scaffold(
+      backgroundColor: kBg,
+      appBar: AppBar(title: const Text('سند صرف وضريبة المدخلات'), backgroundColor: kGreen, foregroundColor: Colors.white),
+      body: ListView(
+        padding: const EdgeInsets.all(12),
+        children: [
+          TextField(controller: _nameCtrl, decoration: dec('البيان / المستفيد')),
+          const SizedBox(height: 10),
+          DropdownButtonFormField<String>(
+            value: selectedCode,
+            decoration: dec('حساب المصروف'),
+            items: [for (final a in expenseAccounts) DropdownMenuItem(value: a.code, child: Text('${a.code} - ${a.name}'))],
+            onChanged: (v) {
+              if (v == null) return;
+              setState(() {
+                _accountCode = v;
+                _recalcAutoVat();
+              });
+            },
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _amountCtrl,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: dec('المبلغ الإجمالي (شامل الضريبة)'),
+            onChanged: (_) => setState(_recalcAutoVat),
+          ),
+          const SizedBox(height: 10),
+          SegmentedButton<VoucherVatMode>(
+            segments: const [
+              ButtonSegment(value: VoucherVatMode.auto, label: Text('تلقائية')),
+              ButtonSegment(value: VoucherVatMode.manual, label: Text('يدوية')),
+              ButtonSegment(value: VoucherVatMode.none, label: Text('بدون')),
+            ],
+            selected: {_vatMode},
+            onSelectionChanged: (s) => setState(() {
+              _vatMode = s.first;
+              if (_vatMode == VoucherVatMode.auto) _recalcAutoVat();
+              if (_vatMode == VoucherVatMode.none) _vatCtrl.text = '0.00';
+            }),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _vatCtrl,
+            enabled: _vatMode == VoucherVatMode.manual,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: dec('قيمة الضريبة (ر.س)'),
+          ),
+          SwitchListTile(
+            value: _deductVatInJournal,
+            onChanged: (v) => setState(() => _deductVatInJournal = v),
+            title: const Text('ترحيل قيد خصم الضريبة من الضريبة المحصلة'),
+          ),
+          TextField(controller: _noteCtrl, decoration: dec('ملاحظات')),
+          const SizedBox(height: 16),
+          FilledButton.icon(onPressed: _save, icon: const Icon(Icons.save), label: const Text('حفظ السند وترحيل القيد')),
+        ],
+      ),
+    );
+  }
+}
+
+class VouchersListScreen extends StatefulWidget {
+  const VouchersListScreen({super.key});
+
+  @override
+  State<VouchersListScreen> createState() => _VouchersListScreenState();
+}
+
+class _VouchersListScreenState extends State<VouchersListScreen> {
+  Future<void> _openEditor([Voucher? v]) async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => VoucherEditorScreen(initial: v)));
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _confirmDelete(Voucher v) async {
+    final deleted = await deleteVoucher(v);
+    if (!mounted) return;
+    setState(() {});
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(deleted ? 'تم حذف السند وقيد الضريبة المرتبط به.' : 'السند غير موجود.')),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: kBg,
+      appBar: AppBar(
+        title: const Text('سجل السندات'),
+        backgroundColor: kGreen,
+        foregroundColor: Colors.white,
+        actions: [IconButton(icon: const Icon(Icons.add), onPressed: () => _openEditor())],
+      ),
+      body: vouchers.isEmpty
+          ? const Center(child: Text('لا توجد سندات مسجلة بعد.'))
+          : ListView.builder(
+              padding: const EdgeInsets.all(12),
+              itemCount: vouchers.length,
+              itemBuilder: (_, i) {
+                final v = vouchers[i];
+                return Card(
+                  child: ListTile(
+                    title: Text(v.name),
+                    subtitle: Text('${v.type} • ${fmt(v.amount)} • ضريبة: ${fmt(voucherTaxAmount(v))}'),
+                    onTap: () => _openEditor(v),
+                    trailing: IconButton(
+                      icon: const Icon(Icons.delete_outline, color: kRed),
+                      onPressed: () => _confirmDelete(v),
+                    ),
+                  ),
+                );
+              },
+            ),
+    );
+  }
+}
+
+class PurchaseInvoiceScreen extends StatefulWidget {
+  const PurchaseInvoiceScreen({super.key});
+
+  @override
+  State<PurchaseInvoiceScreen> createState() => _PurchaseInvoiceScreenState();
+}
+
+class _PurchaseInvoiceScreenState extends State<PurchaseInvoiceScreen> {
+  final _noCtrl = TextEditingController(text: 'PINV-${DateTime.now().millisecondsSinceEpoch % 100000}');
+  final _qtyCtrl = TextEditingController(text: '1');
+  final _priceCtrl = TextEditingController(text: '0');
+  final _discCtrl = TextEditingController(text: '0');
+
+  late String _supplier;
+  Item? _selectedItem;
+  bool _deductVatInJournal = true;
+  String? _errorText;
+
+  @override
+  void initState() {
+    super.initState();
+    _supplier = suppliers.isNotEmpty ? suppliers.first.name : 'مورد نقدي';
+    if (allItems.isNotEmpty) {
+      _selectedItem = allItems.first;
+      _priceCtrl.text = _selectedItem!.buy.toStringAsFixed(2);
+    }
+  }
+
+  @override
+  void dispose() {
+    _noCtrl.dispose();
+    _qtyCtrl.dispose();
+    _priceCtrl.dispose();
+    _discCtrl.dispose();
+    super.dispose();
+  }
+
+  double get _qty => ((double.tryParse(_qtyCtrl.text.replaceAll(',', '')) ?? 0) < 0)
+      ? 0
+      : (double.tryParse(_qtyCtrl.text.replaceAll(',', '')) ?? 0);
+
+  double get _price => ((double.tryParse(_priceCtrl.text.replaceAll(',', '')) ?? 0) < 0)
+      ? 0
+      : (double.tryParse(_priceCtrl.text.replaceAll(',', '')) ?? 0);
+
+  double get _disc {
+    final v = double.tryParse(_discCtrl.text.replaceAll(',', '')) ?? 0;
+    return v.clamp(0, _qty * _price);
+  }
+
+  double get _subTotal => (_qty * _price - _disc).clamp(0, double.infinity);
+  double get _tax => _roundStockValue(_subTotal * taxRate / 100);
+  double get _total => _subTotal + _tax;
+
+  Future<void> _save() async {
+    final no = _noCtrl.text.trim();
+    if (no.isEmpty || _selectedItem == null || _qty <= 0) {
+      setState(() => _errorText = 'أدخل رقم الفاتورة واختر صنفًا بكمية أكبر من صفر.');
+      return;
+    }
+    final row = InvRow(item: _selectedItem, qty: _qty, price: _price, discAmount: _disc, displayName: _selectedItem!.name);
+    final invoice = InvoiceData(
+      no: no,
+      type: 'فاتورة مشتريات',
+      rows: [row],
+      date: DateTime.now(),
+      branch: 'الفرع الرئيسي',
+      party: _supplier,
+      payment: 'آجل',
+      sellerName: _supplier,
+      sellerTax: companyTax,
+      paidAmount: 0,
+    );
+    await savePurchaseInvoice(invoice: invoice, deductVatInJournal: _deductVatInJournal);
+    if (!mounted) return;
+    Navigator.of(context).pop(true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final supplierNames = <String>{for (final s in suppliers) s.name, _supplier}.toList();
+    return Scaffold(
+      backgroundColor: kBg,
+      appBar: AppBar(title: const Text('فاتورة مشتريات جديدة'), backgroundColor: kGreen, foregroundColor: Colors.white),
+      body: ListView(
+        padding: const EdgeInsets.all(12),
+        children: [
+          TextField(controller: _noCtrl, decoration: dec('رقم الفاتورة')),
+          const SizedBox(height: 10),
+          DropdownButtonFormField<String>(
+            value: _supplier,
+            decoration: dec('المورد'),
+            items: [for (final name in supplierNames) DropdownMenuItem(value: name, child: Text(name))],
+            onChanged: (v) {
+              if (v != null) setState(() => _supplier = v);
+            },
+          ),
+          const SizedBox(height: 10),
+          DropdownButtonFormField<Item>(
+            value: _selectedItem,
+            decoration: dec('الصنف'),
+            items: [for (final item in allItems) DropdownMenuItem(value: item, child: Text('${item.name} (${item.barcode})'))],
+            onChanged: (item) {
+              setState(() {
+                _selectedItem = item;
+                if (item != null) _priceCtrl.text = item.buy.toStringAsFixed(2);
+              });
+            },
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(child: TextField(controller: _qtyCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: dec('الكمية'), onChanged: (_) => setState(() {}))),
+              const SizedBox(width: 10),
+              Expanded(child: TextField(controller: _priceCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: dec('سعر الشراء'), onChanged: (_) => setState(() {}))),
+            ],
+          ),
+          const SizedBox(height: 10),
+          TextField(controller: _discCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: dec('خصم على السطر (ر.س)'), onChanged: (_) => setState(() {})),
+          SwitchListTile(
+            value: _deductVatInJournal,
+            onChanged: (v) => setState(() => _deductVatInJournal = v),
+            title: const Text('خصم ضريبة المشتريات من الضريبة المحصلة بالقيد'),
+          ),
+          if (_errorText != null) ...[
+            Text(_errorText!, style: const TextStyle(color: kRed, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+          ],
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(children: [
+                _invRow('الإجمالي قبل الضريبة', fmt(_subTotal)),
+                _invRow('ضريبة القيمة المضافة (${taxRate.toStringAsFixed(0)}%)', fmt(_tax)),
+                const Divider(),
+                _invRow('الإجمالي شامل الضريبة', fmt(_total), bold: true),
+              ]),
+            ),
+          ),
+          const SizedBox(height: 14),
+          FilledButton.icon(onPressed: _save, icon: const Icon(Icons.check_circle_outline), label: const Text('حفظ الفاتورة وتحديث المخزون والضريبة')),
+        ],
+      ),
+    );
+  }
+}
+
+class PurchaseInvoicesListScreen extends StatefulWidget {
+  const PurchaseInvoicesListScreen({super.key});
+
+  @override
+  State<PurchaseInvoicesListScreen> createState() => _PurchaseInvoicesListScreenState();
+}
+
+class _PurchaseInvoicesListScreenState extends State<PurchaseInvoicesListScreen> {
+  Future<void> _delete(InvoiceData inv) async {
+    await deletePurchaseInvoice(inv);
+    if (!mounted) return;
+    setState(() {});
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تم حذف الفاتورة ${inv.no}.')));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final list = savedInvoices.where((e) => e.type == 'فاتورة مشتريات').toList();
+    return Scaffold(
+      backgroundColor: kBg,
+      appBar: AppBar(title: const Text('سجل فواتير المشتريات'), backgroundColor: kGreen, foregroundColor: Colors.white),
+      body: list.isEmpty
+          ? const Center(child: Text('لا توجد فواتير مشتريات محفوظة.'))
+          : ListView.builder(
+              padding: const EdgeInsets.all(12),
+              itemCount: list.length,
+              itemBuilder: (_, i) {
+                final inv = list[i];
+                return Card(
+                  child: ListTile(
+                    title: Text('${inv.no} • ${inv.party}'),
+                    subtitle: Text('الإجمالي: ${fmt(inv.total)} • الضريبة: ${fmt(inv.tax)}'),
+                    trailing: IconButton(icon: const Icon(Icons.delete_outline, color: kRed), onPressed: () => _delete(inv)),
+                  ),
+                );
+              },
+            ),
+    );
+  }
+}
+
+class AlAmanaApp extends StatefulWidget {
+  const AlAmanaApp({super.key});
+
+  @override
+  State<AlAmanaApp> createState() => _AlAmanaAppState();
+}
+
+class _AlAmanaAppState extends State<AlAmanaApp> {
+  Future<void> _openRoute(Widget page) async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final purchasesCount = savedInvoices.where((e) => e.type == 'فاتورة مشتريات').length;
+    return Scaffold(
+      backgroundColor: kBg,
+      appBar: AppBar(
+        title: Text(companyName),
+        backgroundColor: kGreen,
+        foregroundColor: Colors.white,
+        actions: [
+          IconButton(tooltip: 'فاتورة مشتريات جديدة', icon: const Icon(Icons.add_shopping_cart_rounded), onPressed: () => _openRoute(const PurchaseInvoiceScreen())),
+          IconButton(tooltip: 'سند صرف جديد', icon: const Icon(Icons.receipt_long_rounded), onPressed: () => _openRoute(const VoucherEditorScreen())),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(12),
+        children: [
+          MonthlyProfitCard(onTap: () => setState(() {})),
+          const SizedBox(height: 8),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.add_shopping_cart_rounded, color: kBlue),
+              title: const Text('فاتورة مشتريات جديدة'),
+              subtitle: Text('إجمالي المشتريات المسجلة: $purchasesCount'),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: () => _openRoute(const PurchaseInvoiceScreen()),
+            ),
+          ),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.inventory_2_rounded, color: kBlue),
+              title: const Text('سجل فواتير المشتريات'),
+              subtitle: const Text('استعراض وحذف الفواتير مع إعادة بناء المخزون'),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: () => _openRoute(const PurchaseInvoicesListScreen()),
+            ),
+          ),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.receipt_long_rounded, color: kGreen),
+              title: const Text('إضافة سند صرف وضريبة المدخلات'),
+              subtitle: Text('صافي الضريبة المستحقة: ${fmt(vatNetPayable())}'),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: () => _openRoute(const VoucherEditorScreen()),
+            ),
+          ),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.list_alt_rounded, color: kGreen),
+              title: const Text('سجل السندات'),
+              subtitle: Text('عدد السندات: ${vouchers.length}'),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: () => _openRoute(const VouchersListScreen()),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await loadData();
+  runApp(const MaterialApp(
+    home: AlAmanaApp(),
+    debugShowCheckedModeBanner: false,
+  ));
+}
