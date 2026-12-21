@@ -153,7 +153,10 @@ String norm(String s) {
 }
 
 String normNum(String s) => norm(s).replaceAll(RegExp(r'[^a-z0-9]'), '');
+bool matchQ(String text, String q) =>
+    norm(text).contains(norm(q)) || (normNum(q).isNotEmpty && normNum(text).contains(normNum(q)));
 
+Item? findItemByBarcode(String barcode) {
   final code = barcode.trim();
   if (code.isEmpty) return null;
   for (final it in allItems) {
@@ -161,7 +164,6 @@ String normNum(String s) => norm(s).replaceAll(RegExp(r'[^a-z0-9]'), '');
   }
   return null;
 }
-    norm(text).contains(norm(q)) || (normNum(q).isNotEmpty && normNum(text).contains(normNum(q)));
 
 // ==================== النماذج ====================
 class Item {
@@ -476,6 +478,7 @@ Future<void> loadAllData() async {
   taxRate = p.getDouble('taxRate') ?? taxRate;
   zakatRate = p.getDouble('zakatRate') ?? zakatRate;
   await loadOpeningBalances();
+  await loadPosSessions();
 }
 
 Future<void> saveLastStockRebuildMeta({required DateTime timestamp, required int movementCount}) async {
@@ -827,16 +830,10 @@ class MainDrawer extends StatelessWidget {
                 style: TextStyle(
                     color: kGreen, fontWeight: FontWeight.bold, fontSize: 13)),
           ),
-                    _drawerItem(context, Icons.point_of_sale, 'نقطة البيع (POS)',
-                             _drawerItem(context, Icons.point_of_sale, 'نقطة البيع (POS)',
+          _drawerItem(context, Icons.point_of_sale, 'نقطة البيع (POS)',
               () => const PosPage()),
           _drawerItem(context, Icons.history, 'سجل الورديات',
               () => const PosSessionsListPage()),
-          _drawerItem(context, Icons.receipt_long, 'فواتير المبيعات',
-              () => const InvoicesPage()),
-                               _drawerItem(context, Icons.history, 'سجل الورديات',
-              () => const PosSessionsListPage()), 
-              () => const PosPage()),
           _drawerItem(context, Icons.receipt_long, 'فواتير المبيعات',
               () => const InvoicesPage()),
           _drawerItem(context, Icons.people, 'العملاء',
@@ -1075,7 +1072,519 @@ class _HomePageState extends State<HomePage> {
     );
   }
 }
+
 // ==================== شاشة الأصناف ====================
+class ItemsPage extends StatefulWidget {
+  const ItemsPage({super.key});
+
+  @override
+  State<ItemsPage> createState() => _ItemsPageState();
+}
+
+class _ItemsPageState extends State<ItemsPage> {
+  String _q = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final filtered = _q.isEmpty
+        ? allItems
+        : allItems.where((e) => e.matches(_q)).toList();
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('الأصناف'),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(56),
+          child: Padding(
+            padding: const EdgeInsets.all(8.0),
+            child: TextField(
+              onChanged: (v) => setState(() => _q = v),
+              decoration: InputDecoration(
+                hintText: 'بحث بالاسم / الرقم / الباركود...',
+                prefixIcon: const Icon(Icons.search),
+                filled: true,
+                fillColor: Colors.white,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              ),
+            ),
+          ),
+        ),
+      ),
+      body: filtered.isEmpty
+          ? const Center(child: Text('لا توجد أصناف'))
+          : ListView.builder(
+              padding: const EdgeInsets.all(8),
+              itemCount: filtered.length,
+              itemBuilder: (ctx, i) {
+                final it = filtered[i];
+                return Card(
+                  margin: const EdgeInsets.symmetric(vertical: 4),
+                  child: ListTile(
+                    title: Text(it.name,
+                        style: const TextStyle(fontWeight: FontWeight.bold)),
+                    subtitle: Text(
+                      'رقم: ${it.number} • باركود: ${it.barcode}\n'
+                      'سعر البيع: ${fmt(it.sell)} • المخزون: ${it.stock}',
+                    ),
+                    isThreeLine: true,
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.edit, color: kBlue),
+                          onPressed: () async {
+                            await Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => ItemEditorPage(item: it),
+                              ),
+                            );
+                            setState(() {});
+                          },
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.delete, color: kRed),
+                          onPressed: () async {
+                            final ok = await showDialog<bool>(
+                              context: context,
+                              builder: (_) => AlertDialog(
+                                title: const Text('حذف صنف'),
+                                content: Text('هل تريد حذف "${it.name}"؟'),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.pop(context, false),
+                                    child: const Text('إلغاء'),
+                                  ),
+                                  TextButton(
+                                    onPressed: () => Navigator.pop(context, true),
+                                    child: const Text('حذف', style: TextStyle(color: kRed)),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (ok == true) {
+                              setState(() => allItems.remove(it));
+                              await saveAllData();
+                            }
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () async {
+          await Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const ItemEditorPage()),
+          );
+          setState(() {});
+        },
+        icon: const Icon(Icons.add),
+        label: const Text('صنف جديد'),
+        backgroundColor: kGreen,
+        foregroundColor: Colors.white,
+      ),
+    );
+  }
+}
+
+// ==================== محرر الصنف ====================
+class ItemEditorPage extends StatefulWidget {
+  final Item? item;
+  const ItemEditorPage({super.key, this.item});
+
+  @override
+  State<ItemEditorPage> createState() => _ItemEditorPageState();
+}
+
+class _ItemEditorPageState extends State<ItemEditorPage> {
+  late final TextEditingController _name, _nameEn, _number, _barcode,
+      _unit, _location, _buy, _sell, _stock, _altNumbers;
+
+  bool get isEdit => widget.item != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final it = widget.item;
+    _name = TextEditingController(text: it?.name ?? '');
+    _nameEn = TextEditingController(text: it?.nameEn ?? '');
+    _number = TextEditingController(text: it?.number ?? '');
+    _barcode = TextEditingController(text: it?.barcode ?? '');
+    _unit = TextEditingController(text: it?.unit ?? 'حبة');
+    _location = TextEditingController(text: it?.location ?? '');
+    _buy = TextEditingController(text: (it?.buy ?? 0).toString());
+    _sell = TextEditingController(text: (it?.sell ?? 0).toString());
+    _stock = TextEditingController(text: (it?.stock ?? 0).toString());
+    _altNumbers = TextEditingController(text: it?.altNumbers ?? '');
+  }
+
+  @override
+  void dispose() {
+    for (final c in [_name, _nameEn, _number, _barcode, _unit, _location, _buy, _sell, _stock, _altNumbers]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(isEdit ? 'تعديل صنف' : 'صنف جديد')),
+      body: ListView(
+        padding: const EdgeInsets.all(12),
+        children: [
+          _field('الاسم *', _name),
+          _field('الاسم الإنجليزي', _nameEn),
+          _field('رقم الصنف', _number),
+          _field('الباركود', _barcode),
+          _field('الوحدة', _unit),
+          _field('الموقع', _location),
+          _field('أرقام بديلة', _altNumbers),
+          _field('سعر الشراء', _buy, number: true),
+          _field('سعر البيع', _sell, number: true),
+          _field('المخزون', _stock, number: true),
+          const SizedBox(height: 16),
+          ElevatedButton.icon(
+            onPressed: _save,
+            icon: const Icon(Icons.save),
+            label: const Text('حفظ'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: kGreen,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 14),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _field(String label, TextEditingController c, {bool number = false}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: TextField(
+        controller: c,
+        keyboardType: number ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
+        decoration: InputDecoration(
+          labelText: label,
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _save() async {
+    if (_name.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('الاسم مطلوب')));
+      return;
+    }
+    final it = widget.item;
+    if (it != null) {
+      it.name = _name.text.trim();
+      it.nameEn = _nameEn.text.trim();
+      it.number = _number.text.trim();
+      it.barcode = _barcode.text.trim();
+      it.unit = _unit.text.trim().isEmpty ? 'حبة' : _unit.text.trim();
+      it.location = _location.text.trim();
+      it.altNumbers = _altNumbers.text.trim();
+      it.buy = double.tryParse(_buy.text) ?? 0;
+      it.sell = double.tryParse(_sell.text) ?? 0;
+      it.stock = int.tryParse(_stock.text) ?? 0;
+    } else {
+      allItems.add(Item(
+        name: _name.text.trim(),
+        nameEn: _nameEn.text.trim(),
+        number: _number.text.trim(),
+        barcode: _barcode.text.trim(),
+        unit: _unit.text.trim().isEmpty ? 'حبة' : _unit.text.trim(),
+        location: _location.text.trim(),
+        altNumbers: _altNumbers.text.trim(),
+        buy: double.tryParse(_buy.text) ?? 0,
+        sell: double.tryParse(_sell.text) ?? 0,
+        stock: int.tryParse(_stock.text) ?? 0,
+      ));
+    }
+    await saveAllData();
+    if (mounted) Navigator.pop(context);
+  }
+}
+
+// ==================== شاشة الفواتير المحفوظة ====================
+class InvoicesPage extends StatefulWidget {
+  const InvoicesPage({super.key});
+
+  @override
+  State<InvoicesPage> createState() => _InvoicesPageState();
+}
+
+class _InvoicesPageState extends State<InvoicesPage> {
+  String _q = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final filtered = _q.isEmpty
+        ? savedInvoices
+        : savedInvoices.where((e) => matchQ(e.no, _q) || matchQ(e.party, _q) || matchQ(e.type, _q)).toList();
+
+    final sorted = List<InvoiceData>.from(filtered)..sort((a, b) => b.date.compareTo(a.date));
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('الفواتير'),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(56),
+          child: Padding(
+            padding: const EdgeInsets.all(8.0),
+            child: TextField(
+              onChanged: (v) => setState(() => _q = v),
+              decoration: InputDecoration(
+                hintText: 'بحث برقم الفاتورة / العميل / النوع...',
+                prefixIcon: const Icon(Icons.search),
+                filled: true,
+                fillColor: Colors.white,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              ),
+            ),
+          ),
+        ),
+      ),
+      body: sorted.isEmpty
+          ? const Center(child: Text('لا توجد فواتير'))
+          : ListView.builder(
+              padding: const EdgeInsets.all(8),
+              itemCount: sorted.length,
+              itemBuilder: (ctx, i) {
+                final inv = sorted[i];
+                return Card(
+                  margin: const EdgeInsets.symmetric(vertical: 4),
+                  child: ListTile(
+                    leading: CircleAvatar(
+                      backgroundColor: inv.type == 'فاتورة مبيعات'
+                          ? kGreen
+                          : inv.type == 'فاتورة مشتريات'
+                              ? kBlue
+                              : kRed,
+                      child: Icon(
+                        inv.type == 'فاتورة مبيعات'
+                            ? Icons.sell
+                            : inv.type == 'فاتورة مشتريات'
+                                ? Icons.shopping_cart
+                                : Icons.undo,
+                        color: Colors.white,
+                      ),
+                    ),
+                    title: Text('${inv.type} #${inv.no}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                    subtitle: Text(
+                      '${inv.party.isEmpty ? "عميل نقدي" : inv.party}\n'
+                      '${inv.date.year}-${inv.date.month.toString().padLeft(2, '0')}-${inv.date.day.toString().padLeft(2, '0')} • ${fmt(inv.total)}',
+                    ),
+                    isThreeLine: true,
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.print, color: kBlue),
+                          tooltip: 'طباعة',
+                          onPressed: () => _printInvoice(inv),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.edit, color: kGreen),
+                          tooltip: 'تعديل',
+                          onPressed: () async {
+                            await Navigator.push(context, MaterialPageRoute(builder: (_) => InvoiceEditorPage(invoice: inv)));
+                            setState(() {});
+                          },
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.delete, color: kRed),
+                          tooltip: 'حذف',
+                          onPressed: () async {
+                            final ok = await showDialog<bool>(
+                              context: context,
+                              builder: (_) => AlertDialog(
+                                title: const Text('حذف فاتورة'),
+                                content: Text('هل تريد حذف الفاتورة #${inv.no}؟'),
+                                actions: [
+                                  TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('إلغاء')),
+                                  TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('حذف', style: TextStyle(color: kRed))),
+                                ],
+                              ),
+                            );
+                            if (ok == true) {
+                              setState(() => savedInvoices.remove(inv));
+                              rebuildStockAndAvgCost();
+                              await saveAllData();
+                            }
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+    );
+  }
+
+  Future<void> _printInvoice(InvoiceData inv) async {
+    try {
+      final bytes = await generateInvoicePdf(inv);
+      await Printing.layoutPdf(onLayout: (_) async => bytes);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('فشل الطباعة: $e')));
+      }
+    }
+  }
+}
+
+// ==================== محرر الفاتورة ====================
+class InvoiceEditorPage extends StatefulWidget {
+  final InvoiceData? invoice;
+  const InvoiceEditorPage({super.key, this.invoice});
+
+  @override
+  State<InvoiceEditorPage> createState() => _InvoiceEditorPageState();
+}
+
+class _InvoiceEditorPageState extends State<InvoiceEditorPage> {
+  late String _type, _party, _payment;
+  late DateTime _date;
+  late List<InvRow> _rows;
+  late TextEditingController _noCtrl, _paidCtrl, _extraDiscCtrl, _partyCtrl;
+
+  bool get isEdit => widget.invoice != null;
+
+  static const _types = ['فاتورة مبيعات', 'فاتورة مشتريات', 'مردود مبيعات', 'مردود مشتريات'];
+  static const _payments = ['نقدي', 'آجل', 'شيك', 'تحويل بنكي'];
+
+  @override
+  void initState() {
+    super.initState();
+    final inv = widget.invoice;
+    _type = inv?.type ?? 'فاتورة مبيعات';
+    _party = inv?.party ?? '';
+    _payment = inv?.payment ?? 'نقدي';
+    _date = inv?.date ?? DateTime.now();
+    _rows = inv != null ? List<InvRow>.from(inv.rows) : [];
+    _noCtrl = TextEditingController(text: inv?.no ?? _nextInvoiceNo());
+    _paidCtrl = TextEditingController(text: (inv?.paidAmount ?? 0).toString());
+    _extraDiscCtrl = TextEditingController(text: (inv?.extraDisc ?? 0).toString());
+    _partyCtrl = TextEditingController(text: _party);
+  }
+
+  String _nextInvoiceNo() {
+    final nums = savedInvoices.map((e) => int.tryParse(e.no) ?? 0).toList();
+    final max = nums.isEmpty ? 0 : nums.reduce((a, b) => a > b ? a : b);
+    return (max + 1).toString();
+  }
+
+  @override
+  void dispose() {
+    _noCtrl.dispose();
+    _paidCtrl.dispose();
+    _extraDiscCtrl.dispose();
+    _partyCtrl.dispose();
+    super.dispose();
+  }
+
+  InvoiceData _buildInvoice() {
+    return InvoiceData(
+      no: _noCtrl.text.trim().isEmpty ? _nextInvoiceNo() : _noCtrl.text.trim(),
+      type: _type,
+      rows: _rows,
+      date: _date,
+      branch: 'الرئيسي',
+      party: _party,
+      payment: _payment,
+      sellerName: companyName,
+      sellerTax: companyTax,
+      extraDisc: double.tryParse(_extraDiscCtrl.text) ?? 0,
+      paidAmount: double.tryParse(_paidCtrl.text) ?? 0,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final inv = _buildInvoice();
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(isEdit ? 'تعديل فاتورة' : 'فاتورة جديدة'),
+        actions: [
+          IconButton(icon: const Icon(Icons.save), tooltip: 'حفظ', onPressed: _save),
+          IconButton(
+            icon: const Icon(Icons.print),
+            tooltip: 'حفظ وطباعة',
+            onPressed: () async {
+              await _save();
+              if (mounted) {
+                try {
+                  final bytes = await generateInvoicePdf(inv);
+                  await Printing.layoutPdf(onLayout: (_) async => bytes);
+                } catch (e) {
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('فشل الطباعة: $e')));
+                }
+              }
+            },
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(12),
+        children: [
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          value: _type,
+                          decoration: const InputDecoration(labelText: 'نوع الفاتورة'),
+                          items: _types.map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(),
+                          onChanged: (v) => setState(() => _type = v!),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(controller: _noCtrl, decoration: const InputDecoration(labelText: 'رقم الفاتورة')),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _partyCtrl,
+                          decoration: const InputDecoration(labelText: 'العميل / المورد'),
+                          onChanged: (v) => _party = v,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          value: _payment,
+                          decoration: const InputDecoration(labelText: 'الدفع'),
+                          items: _payments.map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(),
+                          onChanged: (v) => setState(() => _payment = v!),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.calendar_today),
+                    label: Text('${_date.year}-${_date.month.toString().padLeft(
+                     // ==================== شاشة الأصناف ====================
 class ItemsPage extends StatefulWidget {
   const ItemsPage({super.key});
 
@@ -1874,23 +2383,6 @@ class _SettingsPageState extends State<SettingsPage> {
 }
 
 // ==================== الشاشات المؤقتة (Placeholders) ====================
-);
-}
-  const PosPage({super.key});
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('نقطة البيع (POS)')),
-        body: const Center(child: Text('قيد الإنشاء - المرحلة القادمة')),
-      );
-}
-  const PosPage({super.key});
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('نقطة البيع (POS)')),
-        body: const Center(child: Text('قيد الإنشاء - المرحلة القادمة')),
-      );
-}
-
 class CustomersPage extends StatelessWidget {
   const CustomersPage({super.key});
   @override
@@ -2080,7 +2572,6 @@ Future<Uint8List> generatePosReceipt(InvoiceData inv) async {
   final doc = pw.Document();
   final theme = pw.ThemeData.withFont(base: font, bold: font);
 
-  // إنشاء QR Code
   Uint8List? qrPng;
   if (inv.type == 'فاتورة مبيعات' || inv.type == 'مردود مبيعات') {
     qrPng = await _renderQrPng(zatcaQrData(inv));
@@ -2199,6 +2690,7 @@ Future<Uint8List> generatePosReceipt(InvoiceData inv) async {
 
   return doc.save();
 }
+
 // ==================== شاشة نقاط البيع (POS) ====================
 class PosPage extends StatefulWidget {
   const PosPage({super.key});
@@ -2215,7 +2707,6 @@ class _PosPageState extends State<PosPage> {
   @override
   void initState() {
     super.initState();
-    // فتح وردية تلقائياً إذا لم تكن هناك وردية مفتوحة
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (currentPosSession == null) {
         _showOpenSessionDialog();
@@ -2349,7 +2840,6 @@ class _PosPageState extends State<PosPage> {
 
     if (!mounted) return;
 
-    // معاينة وطباعة الإيصال
     final printNow = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -2557,8 +3047,6 @@ class _PosBarcodeScanPage extends StatefulWidget {
 }
 
 class _PosBarcodeScanPageState extends State<_PosBarcodeScanPage> {
-  // ملاحظة: تم استخدام إدخال يدوي مؤقتاً لتجنب تعارض الحزم
-  // يمكن استبدالها بـ MobileScanner لاحقاً
   final _ctrl = TextEditingController();
 
   @override
@@ -2595,6 +3083,7 @@ class _PosBarcodeScanPageState extends State<_PosBarcodeScanPage> {
     );
   }
 }
+
 // ==================== شاشة تقرير الوردية ====================
 class PosSessionReportPage extends StatelessWidget {
   final PosSession session;
@@ -2713,7 +3202,3 @@ class PosSessionsListPage extends StatelessWidget {
     );
   }
 }
-
-// ==================== إضافة زر "سجل الورديات" في الشاشة الرئيسية ====================
-// ملاحظة: يمكنك إضافة هذا الزر يدوياً في HomePage
-// أو استخدم القائمة الجانبية للوصول إليه
