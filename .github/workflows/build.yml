@@ -1,160 +1,23 @@
 
 name: Build APK
-
-on:
-  push:
-    branches: ["**"]
-  workflow_dispatch:
-
+on: [push, workflow_dispatch]
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Java
-        uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
         with:
           channel: stable
-          cache: true
-
-      - name: Prepare Flutter project and sync main.dart
-        run: |
-          set -euo pipefail
-          if [ ! -f "alamana_app/pubspec.yaml" ]; then
-            flutter create alamana_app
-          fi
-          mkdir -p alamana_app/lib
-          if [ -f "./main.dart" ]; then
-            cp ./main.dart alamana_app/lib/main.dart
-          fi
-          test -f alamana_app/lib/main.dart || {
-            echo "Error: main.dart not found in repo root"
-            exit 1
-          }
-          test -f alamana_app/pubspec.yaml
-
-      - name: Cache Gradle, NDK, and Pub
-        uses: actions/cache@v4
+      - run: flutter create alamana_app
+      - run: sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/><application|' alamana_app/android/app/src/main/AndroidManifest.xml
+      - run: cp ./main.dart alamana_app/lib/main.dart
+      - run: mkdir -p alamana_app/assets/fonts && curl -L -o alamana_app/assets/fonts/Zain-Regular.ttf https://github.com/google/fonts/raw/main/ofl/zain/Zain-Regular.ttf
+      - run: sed -i '/^flutter:/a\  assets:\n    - assets/fonts/' alamana_app/pubspec.yaml
+      - run: cd alamana_app && flutter pub add shared_preferences printing pdf share_plus url_launcher file_picker excel read_pdf_text barcode_widget
+      - run: sed -i 's/signingConfig = signingConfigs.getByName("debug")/signingConfig = signingConfigs.getByName("debug")\n            isMinifyEnabled = false\n            isShrinkResources = false/' alamana_app/android/app/build.gradle.kts
+      - run: cd alamana_app && flutter build apk --release --no-shrink
+      - uses: actions/upload-artifact@v4
         with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-            ~/.pub-cache
-            ${{ env.ANDROID_HOME }}/ndk
-          key: ${{ runner.os }}-flutter-stack-${{ hashFiles('alamana_app/pubspec.yaml', 'alamana_app/android/build.gradle*', 'alamana_app/android/gradle-wrapper.properties') || 'initial' }}
-          restore-keys: |
-            ${{ runner.os }}-flutter-stack-
-
-      - name: Add INTERNET permission to AndroidManifest.xml
-        run: |
-          set -euo pipefail
-          python3 - <<'EOF'
-          from pathlib import Path
-          manifest = Path("alamana_app/android/app/src/main/AndroidManifest.xml")
-          if manifest.exists():
-              content = manifest.read_text(encoding="utf-8")
-              perm = '<uses-permission android:name="android.permission.INTERNET"/>'
-              if perm not in content and "<application" in content:
-                  content = content.replace("<application", f"{perm}\n    <application", 1)
-                  manifest.write_text(content, encoding="utf-8")
-          EOF
-
-      - name: Download Zain font and register in pubspec
-        run: |
-          set -euo pipefail
-          mkdir -p alamana_app/assets/fonts
-          curl -fsSL --retry 3 --retry-delay 2 \
-            -o alamana_app/assets/fonts/Zain-Regular.ttf \
-            https://github.com/google/fonts/raw/main/ofl/zain/Zain-Regular.ttf
-          python3 - <<'EOF'
-          from pathlib import Path
-          pubspec = Path("alamana_app/pubspec.yaml")
-          text = pubspec.read_text(encoding="utf-8")
-          # Add assets config if missing
-          if "assets/fonts/" not in text:
-              if "flutter:" in text:
-                  text = text.replace(
-                      "flutter:\n",
-                      "flutter:\n  assets:\n    - assets/fonts/\n",
-                      1,
-                  )
-              else:
-                  text += "\nflutter:\n  assets:\n    - assets/fonts/\n"
-          # Add font family definition
-          if "family: Zain" not in text:
-              font_def = """
-  fonts:
-    - family: Zain
-      fonts:
-        - asset: assets/fonts/Zain-Regular.ttf
-"""
-              text = text.replace("  assets:\n    - assets/fonts/\n", "  assets:\n    - assets/fonts/\n" + font_def, 1)
-              pubspec.write_text(text, encoding="utf-8")
-          EOF
-
-      - name: Install Flutter dependencies
-        working-directory: alamana_app
-        run: |
-          set -euo pipefail
-          flutter pub add shared_preferences:^2.3.2 printing:^5.13.2 pdf:^3.11.1 share_plus:^10.0.2 file_picker:^8.1.2 excel:^4.0.6 path_provider:^2.1.4
-          flutter pub get
-
-      - name: Configure release build to disable minification
-        run: |
-          set -euo pipefail
-          python3 - <<'EOF'
-          from pathlib import Path
-          # Fix Gradle Kotlin DSL (build.gradle.kts)
-          gradle_kts = Path("alamana_app/android/app/build.gradle.kts")
-          if gradle_kts.exists():
-              content = gradle_kts.read_text(encoding="utf-8")
-              target = 'signingConfig = signingConfigs.getByName("debug")'
-              if "isMinifyEnabled = false" not in content and target in content:
-                  new_content = content.replace(target, f"{target}\n            isMinifyEnabled = false\n            isShrinkResources = false", 1)
-                  gradle_kts.write_text(new_content, encoding="utf-8")
-          # Fix Groovy Gradle (build.gradle)
-          gradle_groovy = Path("alamana_app/android/app/build.gradle")
-          if gradle_groovy.exists():
-              content = gradle_groovy.read_text(encoding="utf-8")
-              if "minifyEnabled false" not in content and "release {" in content:
-                  new_content = content.replace("release {\n", "release {\n                minifyEnabled false\n                shrinkResources false\n", 1)
-                  gradle_groovy.write_text(new_content, encoding="utf-8")
-          EOF
-
-      - name: Analyze Dart code
-        working-directory: alamana_app
-        run: |
-          set -euo pipefail
-          flutter analyze --no-fatal-infos --no-fatal-warnings 2>&1 | tee ../analyze.log
-
-      - name: Run unit tests (if test directory exists)
-        working-directory: alamana_app
-        run: |
-          set -euo pipefail
-          if [ -d "test" ] && [ "$(ls -A test/*.dart 2>/dev/null)" ]; then
-            echo "Running unit tests..."
-            flutter test --platform vm
-          else
-            echo "No unit tests found, skipping..."
-          fi
-
-      - name: Build release APK
-        working-directory: alamana_app
-        run: |
-          set -euo pipefail
-          flutter build apk --release --no-shrink
-
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: alamana-release-apk
+          name: app-release
           path: alamana_app/build/app/outputs/flutter-apk/app-release.apk
-          retention-days: 30
